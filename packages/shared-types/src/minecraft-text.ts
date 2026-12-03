@@ -11,6 +11,10 @@
  * `<st>`, `<obfuscated>`, `<obf>`, `<reset>`, `<gradient:…>` / `<rainbow>` as
  * their first colour, closing tags). Anything else is kept or dropped as
  * readable text – unknown tags are removed, never interpreted.
+ *
+ * Negated styles (`<!italic>`, `<!b>`) turn a style off. Item names and lore
+ * use additional options (see {@link parseItemText}): real per-character
+ * gradients, backslash escapes and preserved whitespace.
  */
 
 export interface TextStyle {
@@ -56,6 +60,21 @@ export const MAX_FORMATTED_LENGTH = 512;
 const HEX6 = /^[0-9a-fA-F]{6}$/;
 export const HEX_COLOR = /^#[0-9A-Fa-f]{6}$/;
 
+export interface ParseOptions {
+  /** Maximum input length handled (default {@link MAX_FORMATTED_LENGTH}). */
+  maxLength?: number;
+  /** Colour `<gradient>` / `<rainbow>` per character (default: first colour only). */
+  gradients?: boolean;
+  /** A backslash before `&`, `<`, `{`, `§` or another backslash produces that character literally. */
+  escapes?: boolean;
+  /** Keep whitespace as typed (default: collapse runs and trim). */
+  preserveWhitespace?: boolean;
+}
+
+/** Internal style: segments inside a gradient remember it until it is resolved. */
+type ParseStyle = TextStyle & { gradient?: number };
+type ParseSegment = ParseStyle & { text: string };
+
 function plainStyle(): TextStyle {
   return { color: null, bold: false, italic: false, underlined: false, strikethrough: false, obfuscated: false };
 }
@@ -68,13 +87,15 @@ function colorArg(value: string): string | null {
 }
 
 /** Parses Minecraft-formatted text into styled segments (whitespace-trimmed, empty segments removed). */
-export function parseMinecraftText(input: string | null | undefined): TextSegment[] {
+export function parseMinecraftText(input: string | null | undefined, options: ParseOptions = {}): TextSegment[] {
   if (!input) return [];
-  const raw = input.slice(0, MAX_FORMATTED_LENGTH);
-  const segments: TextSegment[] = [];
-  let style = plainStyle();
+  const raw = input.slice(0, options.maxLength ?? MAX_FORMATTED_LENGTH);
+  const segments: ParseSegment[] = [];
+  let style: ParseStyle = plainStyle();
   /** MiniMessage tag stack: each open tag restores the previous style when closed. */
-  const stack: { name: string; previous: TextStyle }[] = [];
+  const stack: { name: string; previous: ParseStyle }[] = [];
+  /** Gradient definitions (colour stops, or 'rainbow'), referenced by ParseStyle.gradient. */
+  const gradients: (string[] | 'rainbow')[] = [];
   let buffer = '';
 
   const flush = () => {
@@ -84,7 +105,7 @@ export function parseMinecraftText(input: string | null | undefined): TextSegmen
     else segments.push({ ...style, text: buffer });
     buffer = '';
   };
-  const change = (next: TextStyle) => {
+  const change = (next: ParseStyle) => {
     flush();
     style = next;
   };
@@ -92,6 +113,12 @@ export function parseMinecraftText(input: string | null | undefined): TextSegmen
   let i = 0;
   while (i < raw.length) {
     const c = raw[i];
+
+    if (options.escapes && c === '\\' && i + 1 < raw.length && '&<{§\\'.includes(raw[i + 1])) {
+      buffer += raw[i + 1];
+      i += 2;
+      continue;
+    }
 
     // Legacy codes: & or § followed by a code character.
     if ((c === '&' || c === '§') && i + 1 < raw.length) {
@@ -136,7 +163,7 @@ export function parseMinecraftText(input: string | null | undefined): TextSegmen
 
     // {#RRGGBB} (used by some chat plugins)
     if (c === '{' && raw[i + 1] === '#' && raw[i + 8] === '}' && HEX6.test(raw.slice(i + 2, i + 8))) {
-      change({ ...style, color: `#${raw.slice(i + 2, i + 8).toUpperCase()}` });
+      change({ ...style, color: `#${raw.slice(i + 2, i + 8).toUpperCase()}`, gradient: undefined });
       i += 9;
       continue;
     }
@@ -158,7 +185,9 @@ export function parseMinecraftText(input: string | null | undefined): TextSegmen
     i++;
   }
   flush();
-  return tidy(segments);
+  const resolved = options.gradients ? resolveGradients(segments, gradients) : segments;
+  const plain: TextSegment[] = resolved.map(({ gradient: _gradient, ...segment }) => segment);
+  return options.preserveWhitespace ? clean(plain) : tidy(plain);
 
   /** Applies a MiniMessage tag; returns false when it is not a tag (kept as text). */
   function applyTag(body: string): boolean {
@@ -166,7 +195,13 @@ export function parseMinecraftText(input: string | null | undefined): TextSegmen
     const content = closing ? body.slice(1) : body;
     const [nameRaw, ...args] = content.split(':');
     const name = nameRaw.trim().toLowerCase();
-    if (!/^[#a-z_][a-z0-9_#!?-]*$/.test(name)) return false;
+    if (!/^[#a-z_!][a-z0-9_#!?-]*$/.test(name)) return false;
+    if (!closing && name.startsWith('!') && STYLE_TAGS[name.slice(1)]) {
+      // <!italic> turns a style off.
+      stack.push({ name: name.slice(1), previous: style });
+      change({ ...style, [STYLE_TAGS[name.slice(1)]]: false });
+      return true;
+    }
 
     if (closing) {
       // Close the most recent matching tag (and everything opened after it).
@@ -185,21 +220,21 @@ export function parseMinecraftText(input: string | null | undefined): TextSegmen
       change(plainStyle());
       return true;
     }
-    const push = (next: TextStyle, tagName = name) => {
+    const push = (next: ParseStyle, tagName = name) => {
       stack.push({ name: tagName, previous: style });
       change(next);
     };
     if (name.startsWith('#') && HEX6.test(name.slice(1))) {
-      push({ ...style, color: name.toUpperCase() }, 'color');
+      push({ ...style, color: name.toUpperCase(), gradient: undefined }, 'color');
       return true;
     }
     if (NAMED_COLORS[name]) {
-      push({ ...style, color: NAMED_COLORS[name] });
+      push({ ...style, color: NAMED_COLORS[name], gradient: undefined });
       return true;
     }
     if (name === 'color' || name === 'colour' || name === 'c') {
       const color = args.length ? colorArg(args[0]) : null;
-      push({ ...style, color: color ?? style.color }, 'color');
+      push(color ? { ...style, color, gradient: undefined } : style, 'color');
       return true;
     }
     if (STYLE_TAGS[name]) {
@@ -209,12 +244,22 @@ export function parseMinecraftText(input: string | null | undefined): TextSegmen
     }
     if (name === 'gradient' || name === 'transition') {
       // Approximated by the first colour (a per-character gradient is not needed for a badge).
-      const first = args.map(colorArg).find((col): col is string => !!col);
-      push({ ...style, color: first ?? style.color });
+      const stops = args.map(colorArg).filter((col): col is string => !!col);
+      if (options.gradients && stops.length) {
+        gradients.push(stops.length === 1 ? [stops[0], stops[0]] : stops);
+        push({ ...style, color: stops[0], gradient: gradients.length - 1 });
+      } else {
+        push({ ...style, color: stops[0] ?? style.color });
+      }
       return true;
     }
     if (name === 'rainbow') {
-      push({ ...style, color: '#FF5555' });
+      if (options.gradients) {
+        gradients.push('rainbow');
+        push({ ...style, color: '#FF0000', gradient: gradients.length - 1 });
+      } else {
+        push({ ...style, color: '#FF5555' });
+      }
       return true;
     }
     // Interactive or unsupported tags (hover, click, font, lang, key, insertion, …): removed, text kept.
@@ -226,8 +271,70 @@ export function parseMinecraftText(input: string | null | undefined): TextSegmen
   }
 }
 
-function sameStyle(a: TextStyle, b: TextStyle): boolean {
-  return a.color === b.color && a.bold === b.bold && a.italic === b.italic && a.underlined === b.underlined && a.strikethrough === b.strikethrough && a.obfuscated === b.obfuscated;
+function sameStyle(a: ParseStyle, b: ParseStyle): boolean {
+  return a.gradient === b.gradient && a.color === b.color && a.bold === b.bold && a.italic === b.italic && a.underlined === b.underlined && a.strikethrough === b.strikethrough && a.obfuscated === b.obfuscated;
+}
+
+/**
+ * Colours the characters of every gradient: stops are interpolated linearly in
+ * RGB over all characters inside the gradient (whitespace included, like
+ * MiniMessage); rainbow sweeps the hue once. Characters that got their own
+ * colour inside the gradient keep it.
+ */
+function resolveGradients(segments: ParseSegment[], gradients: (string[] | 'rainbow')[]): ParseSegment[] {
+  if (!gradients.length) return segments;
+  const lengths = new Map<number, number>();
+  for (const s of segments) if (s.gradient !== undefined) lengths.set(s.gradient, (lengths.get(s.gradient) ?? 0) + [...s.text].length);
+  const position = new Map<number, number>();
+  const out: ParseSegment[] = [];
+  const push = (segment: ParseSegment) => {
+    const last = out[out.length - 1];
+    if (last && sameStyle(last, segment)) last.text += segment.text;
+    else out.push({ ...segment });
+  };
+  for (const s of segments) {
+    if (s.gradient === undefined) {
+      push(s);
+      continue;
+    }
+    const total = lengths.get(s.gradient) ?? 1;
+    for (const char of s.text) {
+      const index = position.get(s.gradient) ?? 0;
+      position.set(s.gradient, index + 1);
+      push({ ...s, gradient: undefined, color: gradientColor(gradients[s.gradient], index, total), text: char });
+    }
+  }
+  return out;
+}
+
+/** Colour of character `index` of `total` in a gradient. */
+export function gradientColor(stops: string[] | 'rainbow', index: number, total: number): string {
+  const t = total <= 1 ? 0 : index / (total - 1);
+  if (stops === 'rainbow') {
+    const hue = (total <= 1 ? 0 : index / total) * 6;
+    const x = 1 - Math.abs((hue % 2) - 1);
+    const [r, g, b] = hue < 1 ? [1, x, 0] : hue < 2 ? [x, 1, 0] : hue < 3 ? [0, 1, x] : hue < 4 ? [0, x, 1] : hue < 5 ? [x, 0, 1] : [1, 0, x];
+    return toHex(r * 255, g * 255, b * 255);
+  }
+  const scaled = t * (stops.length - 1);
+  const from = Math.min(Math.floor(scaled), stops.length - 2);
+  const local = scaled - from;
+  const a = parseInt(stops[from].slice(1), 16);
+  const b = parseInt(stops[from + 1].slice(1), 16);
+  const channel = (shift: number) => ((a >> shift) & 255) + (((b >> shift) & 255) - ((a >> shift) & 255)) * local;
+  return toHex(channel(16), channel(8), channel(0));
+}
+
+function toHex(r: number, g: number, b: number): string {
+  return `#${[r, g, b].map((v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0')).join('').toUpperCase()}`;
+}
+
+/** Removes control characters and stray § only (whitespace kept as typed). */
+function clean(segments: TextSegment[]): TextSegment[] {
+  return segments
+    // eslint-disable-next-line no-control-regex
+    .map((s) => ({ ...s, text: s.text.replace(/[\u0000-\u001f\u007f]/g, '').replace(/§/g, '') }))
+    .filter((s) => s.text);
 }
 
 /** Collapses whitespace runs, trims the outer whitespace and drops empty segments. */

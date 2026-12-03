@@ -1,15 +1,16 @@
 'use client';
 
-import { PERMISSIONS } from '@mnm/shared-types';
+import { itemTextProblems, PERMISSIONS } from '@mnm/shared-types';
 import { Plus, RefreshCw, RotateCcw, Trash2, X } from 'lucide-react';
 import { useFormatter, useNow, useTranslations } from 'next-intl';
-import { type DragEvent, useCallback, useEffect, useMemo, useState } from 'react';
+import { type DragEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, errorKey } from '@/lib/api';
-import { diff, type Draft, type DraftItem, effective, initials, type InventoryItem, ITEM_ID, move, normalizeId } from '@/lib/inventory';
+import { diff, type Draft, type DraftItem, effective, initials, type InventoryItem, ITEM_ID, ITEM_LORE_MAX_LINES, ITEM_TEXT_MAX_LENGTH, move, normalizeId } from '@/lib/inventory';
 import { prettyId } from '@/lib/stats';
 import { cn } from '@/lib/utils';
 import { useAuth } from './auth-provider';
 import { ConfirmDialog } from './confirm-dialog';
+import { ColorInsert, FormattingHelp, FormattingProblems, ItemTooltipPreview } from './item-text';
 import { useLiveRefresh } from './realtime-provider';
 import { useToast } from './toaster';
 import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, Field, Input, Select, Skeleton, Textarea } from './ui/primitives';
@@ -173,6 +174,8 @@ export function InventoryEditor({ uuid, kind }: { uuid: string; kind: Kind }) {
   const items = useMemo(() => new Map((view?.items ?? []).map((i) => [i.slot, i])), [view]);
   const changes = useMemo(() => (view ? diff(items, draft, view.items) : []), [items, draft, view]);
   const changedSlots = new Set(changes.map((c) => c.slot));
+  /** Malformed colour codes are fixed before queueing (the backend rejects them as well). */
+  const invalidFormatting = changes.some((c) => c.after && [c.after.name ?? null, ...(c.after.lore ?? [])].some((text) => itemTextProblems(text).length > 0));
   const server = servers?.find((s) => s.serverId === scope);
   const locked = Boolean(server && (server.ended || (server.inventoryPolicy && server.inventoryPolicy !== 'EDIT')));
   const canEdit = hasPermission && !locked;
@@ -198,7 +201,7 @@ export function InventoryEditor({ uuid, kind }: { uuid: string; kind: Kind }) {
         setDraft(new Map());
         await loadView();
       }
-      toast(code === 'STALE_REVISION' || code === 'PENDING_EDIT' || code === 'STALE_SLOT' ? t(`errors.${code}`) : te(errorKey(err)), 'error');
+      toast(code === 'STALE_REVISION' || code === 'PENDING_EDIT' || code === 'STALE_SLOT' || code === 'INVALID_FORMATTING' ? t(`errors.${code}`) : te(errorKey(err)), 'error');
     } finally {
       setBusy(false);
     }
@@ -357,7 +360,7 @@ export function InventoryEditor({ uuid, kind }: { uuid: string; kind: Kind }) {
                 <Button variant="outline" size="sm" disabled={!changes.length} onClick={() => setDraft(new Map())}>
                   {t('reset')}
                 </Button>
-                <Button size="sm" disabled={busy || !changes.length} onClick={() => void save()}>
+                <Button size="sm" disabled={busy || !changes.length || invalidFormatting} onClick={() => void save()}>
                   {busy ? tc('saving') : t('save')}
                 </Button>
               </CardContent>
@@ -426,6 +429,10 @@ function ItemPanel({ item, editable, onChange }: { item: DraftItem | null; edita
   const t = useTranslations('inventory');
   const [id, setId] = useState(item?.id ?? '');
   const [newEnchant, setNewEnchant] = useState({ id: '', level: 1 });
+  const nameRef = useRef<HTMLInputElement>(null);
+  const loreRef = useRef<HTMLTextAreaElement>(null);
+  /** Field the colour picker inserts into (the last one focused). */
+  const [target, setTarget] = useState<'name' | 'lore'>('name');
 
   if (!item) {
     return editable ? (
@@ -443,6 +450,21 @@ function ItemPanel({ item, editable, onChange }: { item: DraftItem | null; edita
   }
 
   const set = (patch: Partial<DraftItem>) => onChange({ ...item, ...patch });
+  const setLore = (value: string) => set({ lore: value.split('\n').slice(0, ITEM_LORE_MAX_LINES).map((l) => l.slice(0, ITEM_TEXT_MAX_LENGTH)) });
+  /** Inserts a code at the cursor of the target field and puts the cursor after it. */
+  const insert = (code: string) => {
+    const field = target === 'name' ? nameRef.current : loreRef.current;
+    const value = target === 'name' ? (item.name ?? '') : item.lore.join('\n');
+    const start = field?.selectionStart ?? value.length;
+    const end = field?.selectionEnd ?? value.length;
+    const next = value.slice(0, start) + code + value.slice(end);
+    if (target === 'name') set({ name: next.slice(0, ITEM_TEXT_MAX_LENGTH) || null });
+    else setLore(next);
+    requestAnimationFrame(() => {
+      field?.focus();
+      field?.setSelectionRange(start + code.length, start + code.length);
+    });
+  };
   return (
     <div className="grid gap-3">
       <div className="flex items-center justify-between gap-2">
@@ -466,12 +488,30 @@ function ItemPanel({ item, editable, onChange }: { item: DraftItem | null; edita
           <Input id="item-amount" type="number" min={1} max={99} disabled={!editable} value={item.amount} onChange={(e) => set({ amount: Math.min(99, Math.max(1, Number(e.target.value) || 1)) })} />
         </Field>
         <Field label={t('name')} htmlFor="item-name">
-          <Input id="item-name" maxLength={100} disabled={!editable} value={item.name ?? ''} onChange={(e) => set({ name: e.target.value || null })} />
+          <Input
+            ref={nameRef}
+            id="item-name"
+            maxLength={ITEM_TEXT_MAX_LENGTH}
+            disabled={!editable}
+            placeholder={'&#FF5555&lLegendary Sword'}
+            value={item.name ?? ''}
+            onFocus={() => setTarget('name')}
+            onChange={(e) => set({ name: e.target.value || null })}
+          />
         </Field>
       </div>
+      <FormattingProblems texts={[item.name]} />
       <Field label={t('lore')} htmlFor="item-lore">
-        <Textarea id="item-lore" disabled={!editable} value={item.lore.join('\n')} onChange={(e) => set({ lore: e.target.value.split('\n').slice(0, 20).map((l) => l.slice(0, 200)) })} />
+        <Textarea ref={loreRef} id="item-lore" disabled={!editable} value={item.lore.join('\n')} onFocus={() => setTarget('lore')} onChange={(e) => setLore(e.target.value)} />
       </Field>
+      <FormattingProblems texts={item.lore} />
+      <div className="flex flex-wrap items-center gap-2">
+        {editable && <ColorInsert onInsert={insert} />}
+        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+          {t('formatting.supported')} <FormattingHelp />
+        </span>
+      </div>
+      <ItemTooltipPreview name={item.name} fallbackName={prettyId(item.id)} lore={item.lore} />
       <div className="grid gap-2">
         <span className="text-sm font-medium">{t('enchantments')}</span>
         {Object.entries(item.enchantments).map(([key, level]) => (

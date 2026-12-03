@@ -67,7 +67,7 @@ final class SelfTest {
                     if (block.getState(false) instanceof Container container) {
                         List<String> inventory = InventoryEditor.selfCheck(container.getInventory());
                         problems.addAll(inventory);
-                        if (inventory.isEmpty()) passed.add("region+inventory");
+                        if (inventory.isEmpty()) passed.add("region+inventory+formatting");
                         container.getInventory().clear();
                     } else {
                         problems.add("could not place a test chest");

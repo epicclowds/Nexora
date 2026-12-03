@@ -408,8 +408,10 @@ describe.skipIf(!enabled)('backend e2e (MySQL + Redis)', () => {
     expect(view.body.items[0]).not.toHaveProperty('data');
 
     const base = `/api/players/${steve}/inventories/${scope}/inventory/revisions`;
-    const move = { baseRevision: 1, reason: 'Support ticket #12', changes: [{ slot: 1, before: fp('b'), after: null }, { slot: 5, before: null, after: { id: 'minecraft:dirt', amount: 64, base: fp('b') } }] };
+    const move = { baseRevision: 1, reason: 'Support ticket #12', changes: [{ slot: 1, before: fp('b'), after: null }, { slot: 5, before: null, after: { id: 'minecraft:dirt', amount: 64, base: fp('b'), name: '&#FF5555&lLegendary Dirt' } }] };
     expect((await call('POST', base, { ...move, baseRevision: 0 })).body.code).toBe('STALE_REVISION');
+    const badColour = { ...move, changes: [{ slot: 5, before: null, after: { id: 'minecraft:dirt', amount: 64, base: fp('b'), name: '&#FF55 Dirt' } }] };
+    expect(await call('POST', base, badColour)).toMatchObject({ status: 400, body: { code: 'INVALID_FORMATTING' } });
     expect((await call('POST', base, { ...move, changes: [{ slot: 2, before: null, after: { id: 'minecraft:dirt', amount: 1, base: fp('f') } }] })).body.code).toBe('UNKNOWN_BASE_ITEM');
     const created = await call('POST', base, move);
     expect(created.status).toBe(201);
@@ -427,8 +429,11 @@ describe.skipIf(!enabled)('backend e2e (MySQL + Redis)', () => {
     const pending = await signed(paper, 'GET', '/api/plugin/v1/inventories/pending');
     expect(pending.body.revisions).toHaveLength(1);
     expect(pending.body.revisions[0].changes[1].after).toMatchObject({ id: 'minecraft:dirt', data: 'RElSVA==' });
+    // Formatting reaches the plugin as segments; the plain text stays in "name".
+    const nameSegments = [{ text: 'Legendary Dirt', color: '#FF5555', bold: true, italic: false, underlined: false, strikethrough: false, obfuscated: false }];
+    expect(pending.body.revisions[0].changes[1].after).toMatchObject({ name: 'Legendary Dirt', nameSegments });
 
-    const movedDirt = { ...dirt, slot: 5, fp: fp('d') };
+    const movedDirt = { ...dirt, slot: 5, fp: fp('d'), name: 'Legendary Dirt', nameSegments };
     const applied = await signed(paper, 'POST', `/api/plugin/v1/inventories/revisions/${created.body.id}/result`, {
       status: 'APPLIED',
       appliedFps: { '1': null, '5': fp('d') },
@@ -438,6 +443,7 @@ describe.skipIf(!enabled)('backend e2e (MySQL + Redis)', () => {
     const afterApply = await call('GET', `/api/players/${steve}/inventories/${scope}/inventory`);
     expect(afterApply.body.revision).toBe(2);
     expect(afterApply.body.revisions[0]).toMatchObject({ status: 'APPLIED', reason: 'Support ticket #12' });
+    expect(afterApply.body.items.find((i: { slot: number }) => i.slot === 5)).toMatchObject({ name: 'Legendary Dirt', nameSegments });
 
     // Rollback: the exact previous item comes back via the same compare-and-set path.
     const rollback = await call('POST', `/api/players/${steve}/inventories/revisions/${created.body.id}/rollback`, { reason: 'Undo' });

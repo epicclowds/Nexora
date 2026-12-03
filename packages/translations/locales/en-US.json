@@ -685,11 +685,35 @@
       "STALE_REVISION": "The inventory changed meanwhile. The latest snapshot has been loaded; please redo your change.",
       "PENDING_EDIT": "Another change is still waiting to be applied.",
       "STALE_SLOT": "A slot changed meanwhile. Reload and try again.",
-      "PLAYER_NOT_ON_SERVER": "The player is not online on this server."
+      "PLAYER_NOT_ON_SERVER": "The player is not online on this server.",
+      "INVALID_FORMATTING": "The name or lore contains an invalid colour code. Check the highlighted fields."
     },
     "instanceEnded": "This cloud instance has stopped. Its last inventory is kept as history and cannot be edited.",
     "groupReadOnly": "Inventories of the server group {group} are read-only in Nexora (group policy).",
-    "ended": "ended"
+    "ended": "ended",
+    "formatting": {
+      "preview": "Preview (as in game)",
+      "supported": "Colours and formatting supported",
+      "pickColor": "Colour",
+      "insertColor": "Insert {code}",
+      "help": "Formatting",
+      "helpOrder": "Colour codes reset bold, italic etc. – put style codes after the colour: {example}. Each lore line is formatted on its own.",
+      "helpRows": {
+        "legacy": "Colours (Minecraft palette)",
+        "styles": "Bold, italic, underlined, strikethrough, obfuscated",
+        "reset": "Reset to the default style",
+        "hex": "HEX colour (any RGB colour)",
+        "hexTag": "HEX colour for part of the text",
+        "gradient": "Colour gradient (rainbow works the same way)",
+        "escape": "Backslash: the next & or opening bracket is shown literally"
+      },
+      "problems": {
+        "INVALID_HEX": "Invalid HEX colour – use six hex digits, e.g. {example}.",
+        "INVALID_COLOR": "Unknown colour name – use a Minecraft colour (red, gold, …) or #RRGGBB.",
+        "TOO_LONG": "Text is too long (at most 512 characters including codes).",
+        "TOO_COMPLEX": "Too many colour changes in one line (at most 256)."
+      }
+    }
   },
   "integration": {
     "title": "Add a server",

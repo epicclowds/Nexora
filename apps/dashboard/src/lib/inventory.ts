@@ -4,17 +4,39 @@
  * from an existing item keep a `base` fingerprint, and only fields that differ
  * from that item are sent, so untouched components (e.g. formatted names)
  * are preserved exactly.
+ *
+ * Names and lore are edited as formatted text (shared-types item-text): the
+ * draft holds the editor syntax, built from the segments the server reports,
+ * or from the escaped plain text when the item's formatting is not known.
  */
+import { escapeItemText, ITEM_LORE_MAX_LINES, ITEM_TEXT_MAX_LENGTH, itemTextFromSegments, type ItemTextSegment } from '@mnm/shared-types';
+
 export interface InventoryItem {
   slot: number;
   id: string;
   amount: number;
   name?: string | null;
   lore?: string[];
+  /** Formatting of name and lore as reported by the plugin (1.5.2+). */
+  nameSegments?: ItemTextSegment[];
+  loreSegments?: ItemTextSegment[][];
   enchantments?: Record<string, number>;
   damage?: number;
   maxDamage?: number;
   fp: string;
+}
+
+export { ITEM_LORE_MAX_LINES, ITEM_TEXT_MAX_LENGTH };
+
+/** Editor text of an item's name (formatting kept when the server reported it). */
+export function nameText(item: InventoryItem): string | null {
+  if (item.nameSegments?.length) return itemTextFromSegments(item.nameSegments);
+  return item.name ? escapeItemText(item.name) : null;
+}
+
+export function loreText(item: InventoryItem): string[] {
+  if (item.loreSegments && item.loreSegments.length === (item.lore ?? []).length) return item.loreSegments.map(itemTextFromSegments);
+  return (item.lore ?? []).map(escapeItemText);
 }
 
 export interface DraftItem {
@@ -49,8 +71,8 @@ export function toDraft(item: InventoryItem): DraftItem {
   return {
     id: item.id,
     amount: item.amount,
-    name: item.name ?? null,
-    lore: item.lore ?? [],
+    name: nameText(item),
+    lore: loreText(item),
     enchantments: item.enchantments ?? {},
     base: item.fp,
     damage: item.damage,

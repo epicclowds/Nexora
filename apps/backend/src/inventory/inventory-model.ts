@@ -1,3 +1,4 @@
+import { ITEM_LORE_MAX_LINES, ITEM_TEXT_MAX_LENGTH, ITEM_TEXT_MAX_SEGMENTS, itemPlainText, itemTextProblems, type ItemTextSegment, parseItemText } from '@mnm/shared-types';
 import { z } from 'zod';
 
 /**
@@ -17,6 +18,20 @@ const enchantments = z
   .refine((e) => Object.keys(e).length <= 64, 'Too many enchantments');
 const name = z.string().max(100);
 const lore = z.array(z.string().max(200)).max(20);
+/** One styled run of text of an item name or lore line (see shared-types item-text). */
+const segment = z.object({
+  text: z.string().max(ITEM_TEXT_MAX_LENGTH),
+  color: z.string().regex(/^#[0-9A-F]{6}$/).nullable(),
+  bold: z.boolean(),
+  italic: z.boolean(),
+  underlined: z.boolean(),
+  strikethrough: z.boolean(),
+  obfuscated: z.boolean(),
+});
+const segments = z.array(segment).max(ITEM_TEXT_MAX_SEGMENTS);
+/** Editor text with formatting codes (converted to segments before it reaches the plugin). */
+const formattedName = z.string().max(ITEM_TEXT_MAX_LENGTH);
+const formattedLore = z.array(z.string().max(ITEM_TEXT_MAX_LENGTH)).max(ITEM_LORE_MAX_LINES);
 
 /** Item as reported by the plugin (incl. full-fidelity serialized data). */
 export const snapshotItemSchema = z.object({
@@ -25,6 +40,9 @@ export const snapshotItemSchema = z.object({
   amount: z.number().int().min(1).max(127),
   name: name.nullable().optional(),
   lore: lore.optional(),
+  /** Formatting of the custom name and lore (plugin 1.5.2+); name/lore stay the plain text. */
+  nameSegments: segments.optional(),
+  loreSegments: z.array(segments).max(ITEM_LORE_MAX_LINES).optional(),
   enchantments: enchantments.optional(),
   damage: z.number().int().min(0).optional(),
   maxDamage: z.number().int().min(0).optional(),
@@ -41,9 +59,10 @@ export type Snapshot = z.infer<typeof snapshotSchema>;
 export const editItemSchema = z.object({
   id: itemId,
   amount: z.number().int().min(1).max(99),
-  /** undefined = keep (when based on an existing item), null = remove the custom name. */
-  name: name.nullable().optional(),
-  lore: lore.optional(),
+  /** undefined = keep (when based on an existing item), null = remove the custom name. Formatting codes allowed. */
+  name: formattedName.nullable().optional(),
+  /** Lore lines; formatting codes allowed. */
+  lore: formattedLore.optional(),
   enchantments: enchantments.optional(),
   /** Fingerprint of an existing item of this player and server to start from (keeps all other components). */
   base: fingerprint.optional(),
@@ -66,7 +85,8 @@ export interface ResolvedChange {
   slot: number;
   before: string | null;
   beforeItem: SnapshotItem | null;
-  after: (EditItem & { data?: string }) | null;
+  /** `name` / `lore` hold the plain text; the formatting travels as segments. */
+  after: (EditItem & { data?: string; nameSegments?: ItemTextSegment[] | null; loreSegments?: ItemTextSegment[][] }) | null;
   /** Fingerprint after application (filled in from the plugin's result). */
   afterFp?: string | null;
 }
@@ -102,9 +122,39 @@ export function resolveEdit(kind: Kind, current: Snapshot, pool: SnapshotItem[],
         if (base.id !== change.after.id) throw new InventoryEditError('BASE_TYPE_MISMATCH', 'The item type of a based item cannot be changed');
         after.data = base.data;
       }
+      applyFormatting(after);
     }
     return { slot: change.slot, before: change.before, beforeItem: existing, after };
   });
+}
+
+/**
+ * Converts formatted editor text into segments for the plugin and keeps only
+ * the plain text in `name` / `lore` (what older plugins and the history show).
+ * Malformed colours are rejected instead of appearing as text in the game.
+ */
+function applyFormatting(after: NonNullable<ResolvedChange['after']>) {
+  const check = (text: string) => {
+    const problems = itemTextProblems(text);
+    if (problems.length) throw new InventoryEditError('INVALID_FORMATTING', `Invalid formatting (${problems.join(', ')}): ${text.slice(0, 80)}`);
+  };
+  if (typeof after.name === 'string') {
+    check(after.name);
+    const parsed = parseItemText(after.name);
+    const text = itemPlainText(parsed);
+    if (text) {
+      after.name = text.slice(0, 100);
+      after.nameSegments = parsed;
+    } else {
+      after.name = null;
+    }
+  }
+  if (after.lore) {
+    after.lore.forEach(check);
+    const parsed = after.lore.map(parseItemText);
+    after.lore = parsed.map((line) => itemPlainText(line).slice(0, 200));
+    after.loreSegments = parsed;
+  }
 }
 
 /** Inverse of an applied revision: restores every slot's previous item exactly (from its serialized data). */

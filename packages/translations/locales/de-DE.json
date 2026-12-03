@@ -685,11 +685,35 @@
       "STALE_REVISION": "Das Inventar hat sich zwischenzeitlich geändert. Der neueste Snapshot wurde geladen; bitte wiederhole deine Änderung.",
       "PENDING_EDIT": "Eine andere Änderung wartet noch auf die Anwendung.",
       "STALE_SLOT": "Ein Slot hat sich zwischenzeitlich geändert. Neu laden und erneut versuchen.",
-      "PLAYER_NOT_ON_SERVER": "Der Spieler ist nicht auf diesem Server online."
+      "PLAYER_NOT_ON_SERVER": "Der Spieler ist nicht auf diesem Server online.",
+      "INVALID_FORMATTING": "Name oder Beschreibung enthält einen ungültigen Farbcode. Prüfe die markierten Felder."
     },
     "instanceEnded": "Diese Cloud-Instanz wurde beendet. Ihr letztes Inventar bleibt als Verlauf erhalten und kann nicht bearbeitet werden.",
     "groupReadOnly": "Inventare der Servergruppe {group} sind in Nexora nur lesbar (Gruppenrichtlinie).",
-    "ended": "beendet"
+    "ended": "beendet",
+    "formatting": {
+      "preview": "Vorschau (wie im Spiel)",
+      "supported": "Farben und Formatierung möglich",
+      "pickColor": "Farbe",
+      "insertColor": "{code} einfügen",
+      "help": "Formatierung",
+      "helpOrder": "Farbcodes setzen Fett, Kursiv usw. zurück – Stilcodes nach der Farbe angeben: {example}. Jede Beschreibungszeile wird einzeln formatiert.",
+      "helpRows": {
+        "legacy": "Farben (Minecraft-Palette)",
+        "styles": "Fett, kursiv, unterstrichen, durchgestrichen, verschleiert",
+        "reset": "Auf Standardstil zurücksetzen",
+        "hex": "HEX-Farbe (beliebige RGB-Farbe)",
+        "hexTag": "HEX-Farbe für einen Teil des Textes",
+        "gradient": "Farbverlauf (rainbow funktioniert genauso)",
+        "escape": "Backslash: das nächste & oder die öffnende Klammer wird wörtlich angezeigt"
+      },
+      "problems": {
+        "INVALID_HEX": "Ungültige HEX-Farbe – sechs Hex-Ziffern verwenden, z. B. {example}.",
+        "INVALID_COLOR": "Unbekannter Farbname – eine Minecraft-Farbe (red, gold, …) oder #RRGGBB verwenden.",
+        "TOO_LONG": "Text ist zu lang (höchstens 512 Zeichen inklusive Codes).",
+        "TOO_COMPLEX": "Zu viele Farbwechsel in einer Zeile (höchstens 256)."
+      }
+    }
   },
   "integration": {
     "title": "Server hinzufügen",

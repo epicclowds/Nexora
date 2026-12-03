@@ -7,6 +7,38 @@ const dirt: InventoryItem = { slot: 1, id: 'minecraft:dirt', amount: 64, fp: fp(
 const items = new Map([sword, dirt].map((i) => [i.slot, i]));
 const pool = [sword, dirt];
 
+const seg = (text: string, color: string | null, extra: Partial<{ bold: boolean; italic: boolean }> = {}) => ({ text, color, bold: false, italic: false, underlined: false, strikethrough: false, obfuscated: false, ...extra });
+
+describe('formatted names and lore', () => {
+  const formatted: InventoryItem = {
+    slot: 2,
+    id: 'minecraft:netherite_sword',
+    amount: 1,
+    name: 'Legendary Sword',
+    nameSegments: [seg('Legendary Sword', '#FF5555', { bold: true })],
+    lore: ['Forged in fire'],
+    loreSegments: [[seg('Forged in ', '#AAAAAA'), seg('fire', '#123456')]],
+    fp: fp('c'),
+  };
+  const fItems = new Map([[2, formatted]]);
+
+  it('edits the formatting the server reported', () => {
+    const draft = toDraft(formatted);
+    expect(draft.name).toBe('&c&lLegendary Sword');
+    expect(draft.lore).toEqual(['&7Forged in &#123456fire']);
+    expect(diff(fItems, new Map([[2, draft]]), [formatted])).toEqual([]);
+  });
+
+  it('sends only the changed field as formatted text', () => {
+    const draft = { ...toDraft(formatted), name: '&#00FF00Renamed' };
+    expect(diff(fItems, new Map([[2, draft]]), [formatted])).toEqual([{ slot: 2, before: fp('c'), after: { id: 'minecraft:netherite_sword', amount: 1, base: fp('c'), name: '&#00FF00Renamed' } }]);
+  });
+
+  it('escapes plain names whose formatting is unknown', () => {
+    expect(toDraft({ ...dirt, name: 'R&D <b>' }).name).toBe(String.raw`R\&D \<b>`);
+  });
+});
+
 describe('inventory draft', () => {
   it('produces no changes for an untouched draft', () => {
     const draft: Draft = new Map([[0, toDraft(sword)]]);

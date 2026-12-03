@@ -25,6 +25,28 @@ describe('resolveEdit', () => {
     expect(changes[1].after).toMatchObject({ id: 'minecraft:dirt', amount: 64, data: 'RElSVA==' });
   });
 
+  it('converts formatted names and lore into segments and keeps the plain text', () => {
+    const [change] = resolveEdit('INVENTORY', snapshot, pool, {
+      baseRevision: 1,
+      changes: [{ slot: 0, before: fp('a'), after: { id: 'minecraft:diamond_sword', amount: 1, base: fp('a'), name: '&#FF5555&lLegendary Sword', lore: ['&7Forged in &6fire', '', '<gradient:#FF0000:#0000FF>ab</gradient>'] } }],
+    });
+    expect(change.after?.name).toBe('Legendary Sword');
+    expect(change.after?.nameSegments).toEqual([{ text: 'Legendary Sword', color: '#FF5555', bold: true, italic: false, underlined: false, strikethrough: false, obfuscated: false }]);
+    expect(change.after?.lore).toEqual(['Forged in fire', '', 'ab']);
+    expect(change.after?.loreSegments?.[0].map((s) => s.color)).toEqual(['#AAAAAA', '#FFAA00']);
+    expect(change.after?.loreSegments?.[1]).toEqual([]);
+    expect(change.after?.loreSegments?.[2].map((s) => s.color)).toEqual(['#FF0000', '#0000FF']);
+  });
+
+  it('removes the name when only formatting codes remain and rejects malformed colours', () => {
+    const [change] = resolveEdit('INVENTORY', snapshot, pool, { baseRevision: 1, changes: [{ slot: 0, before: fp('a'), after: { id: 'minecraft:diamond_sword', amount: 1, base: fp('a'), name: '&c&l' } }] });
+    expect(change.after?.name).toBeNull();
+    expect(change.after?.nameSegments).toBeUndefined();
+    expect(() => resolveEdit('INVENTORY', snapshot, pool, { baseRevision: 1, changes: [{ slot: 0, before: fp('a'), after: { id: 'minecraft:diamond_sword', amount: 1, base: fp('a'), name: '&#FF55 Sword' } }] })).toThrow(
+      expect.objectContaining({ code: 'INVALID_FORMATTING' }),
+    );
+  });
+
   it('allows moving items from the ender chest', () => {
     const [change] = resolveEdit('INVENTORY', snapshot, pool, { baseRevision: 1, changes: [{ slot: 9, before: null, after: { id: 'minecraft:emerald', amount: 5, base: fp('c') } }] });
     expect(change.after?.data).toBe('RU1FUkFMRA==');

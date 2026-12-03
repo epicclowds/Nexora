@@ -67,12 +67,25 @@ final class ItemCodec {
         ItemMeta meta = item.getItemMeta();
         if (meta != null) {
             Component name = meta.customName();
-            if (name != null) json.addProperty("name", truncate(PLAIN.serialize(name), 100));
+            if (name != null) {
+                json.addProperty("name", truncate(PLAIN.serialize(name), 100));
+                JsonArray segments = ItemText.toSegments(name, true);
+                if (segments != null) json.add("nameSegments", segments);
+            }
             List<Component> lore = meta.lore();
             if (lore != null && !lore.isEmpty()) {
                 JsonArray lines = new JsonArray();
-                lore.stream().limit(20).forEach(line -> lines.add(truncate(PLAIN.serialize(line), 200)));
+                JsonArray loreSegments = new JsonArray();
+                boolean complete = true;
+                for (Component line : lore.subList(0, Math.min(20, lore.size()))) {
+                    lines.add(truncate(PLAIN.serialize(line), 200));
+                    JsonArray segments = ItemText.toSegments(line, true);
+                    if (segments == null) complete = false;
+                    else loreSegments.add(segments);
+                }
                 json.add("lore", lines);
+                // Formatting is reported only when every line can be represented (otherwise the lore is edited as plain text).
+                if (complete) json.add("loreSegments", loreSegments);
             }
             if (meta.hasEnchants()) {
                 JsonObject enchants = new JsonObject();
@@ -105,11 +118,18 @@ final class ItemCodec {
         item.setAmount(amount);
 
         item.editMeta(meta -> {
-            if (after.has("name")) {
+            // Formatted text arrives as segments (dashboard 1.5.2+); "name"/"lore" alone are plain text.
+            if (after.has("nameSegments") && !after.get("nameSegments").isJsonNull()) {
+                meta.customName(ItemText.toComponent(after.getAsJsonArray("nameSegments")));
+            } else if (after.has("name")) {
                 JsonElement name = after.get("name");
                 meta.customName(name.isJsonNull() ? null : Component.text(name.getAsString()).decoration(TextDecoration.ITALIC, false));
             }
-            if (after.has("lore")) {
+            if (after.has("loreSegments")) {
+                List<Component> lines = new ArrayList<>();
+                after.getAsJsonArray("loreSegments").forEach(l -> lines.add(ItemText.toComponent(l.getAsJsonArray())));
+                meta.lore(lines.isEmpty() ? null : lines);
+            } else if (after.has("lore")) {
                 List<Component> lines = new ArrayList<>();
                 after.getAsJsonArray("lore").forEach(l -> lines.add(Component.text(l.getAsString()).decoration(TextDecoration.ITALIC, false)));
                 meta.lore(lines.isEmpty() ? null : lines);
