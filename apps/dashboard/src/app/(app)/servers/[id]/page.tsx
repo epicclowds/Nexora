@@ -94,7 +94,7 @@ export default function ServerDetailPage() {
         <Badge variant={state === 'up' ? 'default' : state === 'pending' ? 'warning' : 'muted'}>
           <StatusDot state={state} /> {t(`servers.status.${server.status}`)}
         </Badge>
-        <SoftwareBadge server={server} />
+        {server.software && server.software !== server.type && <SoftwareBadge server={server} />}
         {server.groupName && <Badge variant="outline">{server.groupName}</Badge>}
       </div>
 
