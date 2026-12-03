@@ -126,6 +126,102 @@ export interface ServerInfo {
   cpuLoad: number | null;
   lastHeartbeatAt: string | null;
   createdAt: string;
+  software?: string | null;
+  softwareVersion?: string | null;
+  regionThreading?: boolean | null;
+  groupId?: string | null;
+  groupName?: string | null;
+  dynamic?: boolean;
+  instanceId?: string | null;
+  cloudProvider?: CloudProvider | null;
+  templateName?: string | null;
+  lifecycle?: InstanceLifecycle | null;
+  startedAt?: string | null;
+  stoppedAt?: string | null;
+  replacedById?: string | null;
+}
+
+export type CloudProvider = 'GENERIC' | 'CLOUDNET' | 'SIMPLECLOUD';
+export type InstanceLifecycle = 'STARTING' | 'ONLINE' | 'STALE' | 'STOPPING' | 'STOPPED' | 'TIMED_OUT' | 'REPLACED';
+export type InventoryPolicy = 'EDIT' | 'READ_ONLY' | 'EXTERNAL' | 'DISABLED';
+export type StatisticsScope = 'INSTANCE' | 'INSTANCE_NAME' | 'DISABLED';
+export type GroupHealth = 'HEALTHY' | 'DEGRADED' | 'DOWN' | 'EMPTY';
+
+export interface ServerGroupSettings {
+  name: string;
+  description: string | null;
+  serverType: 'PAPER' | 'VELOCITY';
+  provider: CloudProvider;
+  templateName: string | null;
+  enabled: boolean;
+  maxInstances: number;
+  inventoryPolicy: InventoryPolicy;
+  statisticsScope: StatisticsScope;
+  heartbeatIntervalSeconds: number;
+  offlineTimeoutSeconds: number;
+  credentialTtlMinutes: number;
+  retentionDays: number;
+  allowedNetworks: string | null;
+  debug: boolean;
+}
+
+export interface GroupSummary {
+  running: number;
+  stale: number;
+  players: number;
+  capacity: number | null;
+  memoryUsedBytes: string | null;
+  memoryMaxBytes: string | null;
+  lowestTps: number | null;
+  highestMspt: number | null;
+  software: string[];
+  health: GroupHealth;
+}
+
+export interface ServerGroup extends ServerGroupSettings {
+  id: string;
+  createdAt: string;
+  activeKeys: number;
+  summary: GroupSummary;
+  instances: ServerInfo[];
+  last24h: { started: number; stopped: number; crashed: number; rejected: number };
+}
+
+export interface InstanceEvent {
+  id: string;
+  serverId: string | null;
+  instanceName: string | null;
+  instanceId: string | null;
+  type: 'REGISTERED' | 'ONLINE' | 'STOPPING' | 'STOPPED' | 'CRASHED' | 'TIMED_OUT' | 'REPLACED' | 'REJECTED';
+  message: string | null;
+  at: string;
+}
+
+export interface EnrollmentKeyInfo {
+  id: string;
+  keyId: string;
+  label: string | null;
+  createdAt: string;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  lastUsedAt: string | null;
+  registrations: number;
+}
+
+export interface ServerGroupDetail extends ServerGroupSettings {
+  id: string;
+  createdAt: string;
+  summary: GroupSummary;
+  instances: ServerInfo[];
+  keys: EnrollmentKeyInfo[];
+  events: InstanceEvent[];
+}
+
+export interface CreatedEnrollmentKey {
+  id: string;
+  keyId: string;
+  enrollmentKey: string;
+  expiresAt: string | null;
 }
 
 export interface AuditEntry {
@@ -261,7 +357,9 @@ export interface PlayerProfile extends PlayerListItem {
 export interface ServerDetail extends ServerInfo {
   connectedPlayers: number;
   openProxySessions: number;
-  credentials: { id: string; keyId: string; createdAt: string; lastUsedAt: string | null; revokedAt: string | null }[];
+  credentials: { id: string; keyId: string; createdAt: string; lastUsedAt: string | null; revokedAt: string | null; expiresAt?: string | null }[];
+  inventoryPolicy?: InventoryPolicy;
+  statisticsScope?: StatisticsScope | null;
 }
 
 export interface RotatedCredentials {

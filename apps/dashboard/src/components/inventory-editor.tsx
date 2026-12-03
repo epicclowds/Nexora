@@ -19,6 +19,11 @@ interface ServerOverview {
   serverId: string;
   serverName: string;
   online: boolean;
+  groupName?: string | null;
+  /** Group policy: only EDIT allows dashboard edits. */
+  inventoryPolicy?: 'EDIT' | 'READ_ONLY' | 'EXTERNAL' | 'DISABLED';
+  /** Ended cloud instance: the inventory is history only. */
+  ended?: boolean;
   kinds: { kind: 'INVENTORY' | 'ENDER_CHEST'; revision: number; capturedAt: string }[];
 }
 interface RevisionSummary {
@@ -122,7 +127,7 @@ export function InventoryEditor({ uuid, kind }: { uuid: string; kind: Kind }) {
   const now = useNow({ updateInterval: 30_000 });
   const toast = useToast();
   const { can } = useAuth();
-  const canEdit = can(PERMISSIONS.PLAYERS_EDIT_INVENTORY);
+  const hasPermission = can(PERMISSIONS.PLAYERS_EDIT_INVENTORY);
   const [servers, setServers] = useState<ServerOverview[] | null>(null);
   const [scope, setScope] = useState<string | null>(null);
   const [view, setView] = useState<View | null>(null);
@@ -169,6 +174,8 @@ export function InventoryEditor({ uuid, kind }: { uuid: string; kind: Kind }) {
   const changes = useMemo(() => (view ? diff(items, draft, view.items) : []), [items, draft, view]);
   const changedSlots = new Set(changes.map((c) => c.slot));
   const server = servers?.find((s) => s.serverId === scope);
+  const locked = Boolean(server && (server.ended || (server.inventoryPolicy && server.inventoryPolicy !== 'EDIT')));
+  const canEdit = hasPermission && !locked;
   const editable = canEdit && !!view && !view.pending;
   const current = selected === null ? null : effective(items, draft, selected);
 
@@ -238,6 +245,7 @@ export function InventoryEditor({ uuid, kind }: { uuid: string; kind: Kind }) {
             <option key={s.serverId} value={s.serverId}>
               {s.serverName}
               {s.online ? ` · ${tc('online')}` : ''}
+              {s.ended ? ` · ${t('ended')}` : ''}
             </option>
           ))}
         </Select>
@@ -255,7 +263,8 @@ export function InventoryEditor({ uuid, kind }: { uuid: string; kind: Kind }) {
 
       {view && (
         <>
-          {!canEdit && <Alert>{t('readOnly')}</Alert>}
+          {!hasPermission && <Alert>{t('readOnly')}</Alert>}
+          {hasPermission && locked && <Alert>{server?.ended ? t('instanceEnded') : t('groupReadOnly', { group: server?.groupName ?? '' })}</Alert>}
           {canEdit && <Alert>{server?.online ? t('onlineNotice') : t('offlineNotice')}</Alert>}
           {view.pending && (
             <Alert className="flex flex-wrap items-center justify-between gap-2">

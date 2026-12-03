@@ -7,7 +7,9 @@ import { useParams, useRouter } from 'next/navigation';
 import { useFormatter, useLocale, useNow, useTranslations } from 'next-intl';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/components/auth-provider';
+import { SoftwareBadge } from '@/components/cloud-badges';
 import { ConfirmDialog } from '@/components/confirm-dialog';
+import { InstanceDetails } from '@/components/instance-details';
 import { PluginVersionBadge } from '@/components/plugin-version';
 import { useLiveRefresh } from '@/components/realtime-provider';
 import { useToast } from '@/components/toaster';
@@ -92,6 +94,8 @@ export default function ServerDetailPage() {
         <Badge variant={state === 'up' ? 'default' : state === 'pending' ? 'warning' : 'muted'}>
           <StatusDot state={state} /> {t(`servers.status.${server.status}`)}
         </Badge>
+        <SoftwareBadge server={server} />
+        {server.groupName && <Badge variant="outline">{server.groupName}</Badge>}
       </div>
 
       <div className="grid gap-6">
@@ -117,8 +121,17 @@ export default function ServerDetailPage() {
               </Fact>
             </dl>
             {server.platformVersion && <p className="mt-3 text-xs text-muted-foreground">{t('servers.platform')}: {server.platformVersion}</p>}
+            {server.software && (
+              <p className="mt-1 text-xs text-muted-foreground">
+                {t('cloud.software')}: {server.software}
+                {server.softwareVersion ? ` (${server.softwareVersion})` : ''}
+                {server.regionThreading ? ` · ${t('cloud.regionThreadingHint')}` : ''}
+              </p>
+            )}
           </CardContent>
         </Card>
+
+        <InstanceDetails server={server} onChange={load} />
 
         {canManage && (
           <Card>
@@ -127,7 +140,7 @@ export default function ServerDetailPage() {
               <CardDescription>{server.type === 'PAPER' ? t('servers.nameHint') : t('servers.disabledHint')}</CardDescription>
             </CardHeader>
             <CardContent className="grid gap-5">
-              <form onSubmit={rename} className="flex flex-wrap items-end gap-3">
+              {!server.dynamic && <form onSubmit={rename} className="flex flex-wrap items-end gap-3">
                 <div className="min-w-64 flex-1">
                   <Field label={t('servers.name')} htmlFor="srv-name">
                     <Input id="srv-name" value={name} onChange={(e) => setName(e.target.value)} pattern="[A-Za-z0-9_.\-]+" minLength={2} maxLength={64} required />
@@ -136,7 +149,7 @@ export default function ServerDetailPage() {
                 <Button type="submit" variant="outline" disabled={name === server.name}>
                   {t('servers.rename')}
                 </Button>
-              </form>
+              </form>}
 
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" onClick={() => void run(() => api(`/servers/${id}`, { method: 'PATCH', body: { enabled: !server.enabled } }), t('settings.saved'))}>

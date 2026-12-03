@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useFormatter, useNow, useLocale, useTranslations } from 'next-intl';
 import type { ServerInfo } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
+import { LifecycleBadge, SoftwareBadge } from './cloud-badges';
 import { PluginVersionBadge } from './plugin-version';
 import { Badge, Card, StatusDot } from './ui/primitives';
 
@@ -37,16 +38,32 @@ export function ServerCard({ server, href }: { server: ServerInfo; href?: string
               <span className="truncate font-medium">{server.name}</span>
             )}
           </div>
+          {(server.groupName || server.dynamic) && (
+            <div className="mt-1 flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
+              {server.groupName && <Badge variant="outline">{server.groupName}</Badge>}
+              {server.dynamic && <LifecycleBadge lifecycle={server.lifecycle} />}
+              {server.dynamic && server.startedAt && <span>{t('cloud.startedAgo', { time: format.relativeTime(new Date(server.startedAt), now) })}</span>}
+            </div>
+          )}
           <div className="mt-1 text-xs text-muted-foreground">
             {[server.minecraftVersion, server.pluginVersion && t('dashboard.pluginVersion', { version: server.pluginVersion })].filter(Boolean).join(' · ') || t('common.unknown')}
           </div>
         </div>
         <div className="flex flex-col items-end gap-1">
-          <Badge variant={server.type === 'VELOCITY' ? 'info' : 'default'}>{server.type === 'VELOCITY' ? 'Velocity' : 'Paper'}</Badge>
+          <div className="flex gap-1">
+            <Badge variant={server.type === 'VELOCITY' ? 'info' : 'default'}>{server.type === 'VELOCITY' ? 'Velocity' : 'Paper'}</Badge>
+            {server.software && server.software !== (server.type === 'VELOCITY' ? 'Velocity' : 'Paper') && <SoftwareBadge server={server} />}
+          </div>
           <span className="text-xs text-muted-foreground">{t(`servers.status.${server.status}`)}</span>
           <PluginVersionBadge pluginVersion={server.pluginVersion} />
         </div>
       </div>
+      {server.dynamic && server.instanceId && (
+        <div className="mt-2 truncate font-mono text-[11px] text-muted-foreground" title={t('cloud.instanceId')}>
+          {server.instanceId}
+          {server.templateName ? ` · ${server.templateName}` : ''}
+        </div>
+      )}
       <div className="mt-3 text-sm">{server.onlinePlayers !== null ? t('dashboard.serverPlayers', { count: server.onlinePlayers }) : t('dashboard.notRecorded')}</div>
       {metrics.length > 0 && (
         <dl className="mt-3 grid grid-cols-2 gap-2 text-xs">

@@ -8,6 +8,7 @@ import { PageHeader } from '@/components/app-shell';
 import { useAuth } from '@/components/auth-provider';
 import { LanguagesManager } from '@/components/languages-manager';
 import { ClientDetectionSettings } from '@/components/client-detection-settings';
+import { CloudTemplates } from '@/components/cloud-templates';
 import { MinecraftIntegration } from '@/components/minecraft-integration';
 import { ModerationSettings } from '@/components/punishment-reasons';
 import { PluginSettingsEditor } from '@/components/plugin-settings-editor';
@@ -82,6 +83,7 @@ function Settings() {
         {section === 'minecraft' && (
           <>
             <MinecraftIntegration />
+            <CloudTemplates />
             <ClientDetectionSettings />
           </>
         )}
