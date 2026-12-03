@@ -51,22 +51,24 @@ final class ItemText {
             String text = s.get("text").getAsString();
             length += text.length();
             if (length > MAX_TEXT * 4) throw new IllegalArgumentException("Formatted text is too long");
-            TextComponent.Builder part = Component.text().content(text);
+            // Immutable Component methods only (no builders): their signatures are the same in the
+            // Adventure versions of every supported Paper release (26.1.2 lacks some builder overloads).
+            Component part = Component.text(text);
             JsonElement color = s.get("color");
             if (color != null && !color.isJsonNull()) {
                 String hex = color.getAsString();
                 if (!HEX.matcher(hex).matches()) throw new IllegalArgumentException("Invalid colour " + hex);
-                part.color(TextColor.fromHexString(hex));
+                part = part.color(TextColor.fromHexString(hex));
             }
             for (Map.Entry<String, TextDecoration> d : DECORATIONS.entrySet()) {
                 JsonElement value = s.get(d.getKey());
-                part.decoration(d.getValue(), value != null && !value.isJsonNull() && value.getAsBoolean());
+                part = part.decoration(d.getValue(), value != null && !value.isJsonNull() && value.getAsBoolean());
             }
-            parts.add(part.build());
+            parts.add(part);
         }
         // Root: not italic, so lines without segments do not fall back to Minecraft's italic default.
         if (parts.size() == 1) return parts.getFirst();
-        return Component.text().decoration(TextDecoration.ITALIC, false).append(parts).build();
+        return Component.text("").decoration(TextDecoration.ITALIC, false).children(parts);
     }
 
     /**

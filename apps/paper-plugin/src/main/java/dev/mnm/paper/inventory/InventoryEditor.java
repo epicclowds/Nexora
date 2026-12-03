@@ -35,7 +35,7 @@ public final class InventoryEditor {
             }
             try {
                 targets.add(change.get("after").isJsonNull() ? null : ItemCodec.decode(change.getAsJsonObject("after")));
-            } catch (RuntimeException e) {
+            } catch (RuntimeException | LinkageError e) {
                 return new Result("REJECTED", "Slot " + slot + ": " + e.getMessage(), null);
             }
             slots.add(slot);

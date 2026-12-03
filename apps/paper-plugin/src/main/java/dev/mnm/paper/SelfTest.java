@@ -78,7 +78,7 @@ final class SelfTest {
                         stand.setGravity(false);
                         stand.setPersistent(false);
                     }));
-                } catch (RuntimeException e) {
+                } catch (RuntimeException | LinkageError e) {
                     problems.add("region task failed: " + e);
                     spawned.complete(null);
                 }
