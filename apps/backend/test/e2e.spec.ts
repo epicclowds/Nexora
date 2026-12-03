@@ -1131,8 +1131,10 @@ describe.skipIf(!enabled)('backend e2e (MySQL + Redis)', () => {
     expect((await signed(r, 'GET', '/api/plugin/v1/ping')).status).toBe(401);
 
     // Every registration and rejection is audited.
-    const audit = await call('GET', '/api/audit?action=cloud.instance_registered');
-    expect(audit.status).toBe(200);
+    const registered = await call('GET', '/api/audit-logs?action=cloud.instance_registered');
+    expect(registered.status).toBe(200);
+    expect(registered.body.total).toBeGreaterThan(0);
+    expect((await call('GET', '/api/audit-logs?action=cloud.instance_rejected')).body.total).toBeGreaterThan(0);
     // Groups with running instances cannot be deleted; afterwards they can, the history stays.
     expect((await call('DELETE', `/api/cloud/groups/${group.body.id}`)).status).toBe(200);
     expect((await call('GET', `/api/players/${jeb.uuid}/statistics?range=all`)).body.values['mnm:blocks_mined']).toBe(12);
