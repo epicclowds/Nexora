@@ -15,7 +15,7 @@ Nexora is installed from **one file**: [`docker-compose.yml`](https://github.com
 | Disk | 10 GB free | Database grows with players and statistics |
 | Software | Docker Engine 24+ with the Compose plugin (v2.20 or newer), or Portainer / Arcane on top of Docker | Standalone Docker – not Docker Swarm |
 | Network | Port 3000 (or 80/443 with HTTPS) reachable by your staff **and** by your Minecraft servers | MySQL and Redis are never exposed |
-| Minecraft | Velocity proxy + Paper servers, Java 25 | See [compatibility](minecraft-plugins.md#compatibility) |
+| Minecraft | Velocity proxy + Paper, Folia or Canvas servers, Java 25 | See [compatibility](minecraft-plugins.md#compatibility) |
 
 Nexora can run on the same machine as your Minecraft servers or on a separate one. Run **one** Nexora per Docker host (for a second instance see [`NEXORA_VOLUME_PREFIX`](environment.md#data-volumes)).
 
@@ -99,7 +99,7 @@ The wizard never shows or asks for infrastructure secrets (database passwords, `
 
 ## 5. Connect your Minecraft servers
 
-Download `Nexora-Velocity-<version>.jar` and `Nexora-Paper-<version>.jar` from the [latest release](https://github.com/epicclowds/Nexora/releases/latest) (with a pinned `NEXORA_VERSION`, take the same version), then follow the [Minecraft plugin guide](minecraft-plugins.md). In short: **Settings → Minecraft integration → Add a server** generates a ready-to-use `config.properties` with a registration token for each server. The dashboard shows which version the backend runs and warns about plugins of another release.
+Download `Nexora-Velocity-<version>.jar` and `Nexora-Paper-<version>.jar` from the [latest release](https://github.com/epicclowds/Nexora/releases/latest) (with a pinned `NEXORA_VERSION`, take the same version), then follow the [Minecraft plugin guide](minecraft-plugins.md). In short: **Settings → Minecraft integration → Add a server** generates a ready-to-use `config.properties` with a registration token for each server. Servers started by a cloud system (CloudNet, SimpleCloud, Docker, …) use a shared template configuration instead – see [Cloud systems and dynamic servers](cloud.md). The dashboard shows which version the backend runs and warns about plugins of another release.
 
 ## 6. HTTPS and a domain
 

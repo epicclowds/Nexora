@@ -1539,7 +1539,7 @@
     "revokeKey": "Widerrufen",
     "revokeKeyConfirm": "Mit diesem Key können sich keine neuen Instanzen mehr registrieren. Laufende Instanzen arbeiten weiter, bis sie beendet werden.",
     "revokeKeyAndStop": "Widerrufen und trennen",
-    "revokeKeyAndStopConfirm": "Widerruft den Key und trennt sofort alle laufenden Instanzen, die er registriert hat. Verwende dies, wenn der Key offengelegt wurde.",
+    "revokeKeyAndStopConfirm": "Widerruft den Key und trennt sofort alle laufenden Instanzen dieser Gruppe. Verwende dies, wenn der Key offengelegt wurde.",
     "keyRevoked": "Key widerrufen{count, plural, =0 {} one {; # Instanz getrennt} other {; # Instanzen getrennt}}.",
     "generatorTitle": "Template-Konfiguration",
     "generatorDescription": "Lege diese Dateien einmal im Template ab. Sie sind für alle Instanzen gleich – Namen und Instanz-IDs liefert das Cloud-System zur Laufzeit.",

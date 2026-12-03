@@ -2,6 +2,31 @@
 
 All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/) and [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [Unreleased]
+
+Dynamic cloud servers and Folia/Canvas support.
+
+### Added
+- **Cloud systems and dynamic servers** ([guide](docs/installation/cloud.md)): server groups (e.g. *Lobby*) with enrollment keys. Every server a cloud system starts from a template – CloudNet, SimpleCloud or any other via `NEXORA_*` environment variables – registers itself as its own instance, with no registration token per server. Modes `auto` (default; unchanged for existing installations), `dynamic` and `off`.
+- **Secure instance registration:** signed with the group's enrollment key (HMAC, timestamp, single-use nonce), optional key expiry, revocation (optionally disconnecting the group's instances), per-address and per-key rate limits, allowed networks, group capacity, audit logging of registrations and rejections. The key decides the group – reported names are never trusted for authorisation. Instance credentials are short-lived, renewed by heartbeats and kept in memory only.
+- **Instance lifecycle:** starting, online, no heartbeat, stopping, stopped, crashed/timed out and replaced. Graceful shutdown flushes pending data; crashes are detected by heartbeat timeout; a restarted server becomes a new instance and the old one keeps its history. Name and instance-id collisions are rejected while the other instance is alive and resolved by replacement once it is gone.
+- **Servers page views:** All, Groups, Dynamic, Static. Group cards sum players and memory and show the worst TPS/MSPT (no averaged tick rates), health, starts/stops/crashes of the last 24 hours and the instances; ended instances on demand. Server details show the instance id, provider, template, lifecycle history and credential expiry; static servers can be assigned to a group.
+- **Settings → Minecraft integration → Cloud templates:** group editor (capacity, timeouts, credential lifetime, retention, allowed networks, inventory and statistics policy), enrollment keys, and a template configuration generator with CloudNet, SimpleCloud and generic/Docker examples (ZIP download).
+- **Group policies:** inventories *editable*, *read-only*, *external* or *disabled*; statistics *per instance* (temporary worlds), *per instance name* (persistent worlds) or *off*. Applied by the backend and, via heartbeat responses, by the plugin.
+- **Folia and Canvas:** the Paper plugin runs on Folia and Canvas (`folia-supported: true`). Every task runs on the scheduler that owns its data – entity, region, global or async; the BukkitScheduler is no longer used. The server software is detected from the server's brand and shown in the dashboard. `/nexora selftest` checks all schedulers and a real container inventory edit on the running server.
+- CI starts Folia 26.1.2, 26.2, 26.3 and Canvas 26.3 with the plugin and runs `/nexora selftest` on every Paper, Folia and Canvas version, and starts two Paper instances from one template configuration against the Docker stack.
+
+### Changed
+- Inventory reads and edits run on the player's own thread (entity scheduler); on Paper this is still the main thread.
+- Servers on region-threaded software report no TPS/MSPT (they are per region).
+
+### Not verified
+- Folia and Canvas were tested by starting real servers and running the self-test, not with real players moving between regions.
+- The CloudNet and SimpleCloud adapters read CloudNet's `.wrapper/wrapper.json` and SimpleCloud's environment variables; they have not been run inside real CloudNet or SimpleCloud installations.
+
+### Database
+- Migration `20261210000000_cloud_instances_server_groups` (additive): tables `server_groups`, `cloud_enrollment_keys`, `server_instance_events`; new columns on `servers` (`active_name`, software, group and instance fields) and `server_credentials.expires_at`. `servers.name` is no longer unique; the new unique `active_name` is filled from the existing names, so existing servers, players, statistics and punishments are unaffected.
+
 ## [1.4.0] – 2026-11-25
 
 LuckPerms rank rendering, custom rank displays and reliable client detection.

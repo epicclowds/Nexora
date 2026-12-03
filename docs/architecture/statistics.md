@@ -27,6 +27,8 @@ Values are cumulative **per server** and sent as absolute numbers, so a failed u
 | `player_statistics` | Current value per player, server and key (all keys, incl. per block / mob type) |
 | `player_statistic_snapshots` | Hourly history of the ~25 core statistics (one row per player, server, key and hour) |
 
+For [dynamic instances](cloud-instances.md) the group's statistics scope decides the "server" the values are stored under: `INSTANCE` (default) – each instance on its own, so totals over servers count every instance exactly once; `INSTANCE_NAME` – `n:` + SHA-256(group / name), so an instance that restarts with the same name and world continues its counters; `DISABLED` – the batch is accepted and ignored. Batches stay idempotent per sequence number, so retries never double count.
+
 Only changed values are written. The profile's *active playtime* and *AFK time* are updated from the plugin values (sum over servers).
 
 ## Ranges and charts

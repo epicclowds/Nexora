@@ -39,6 +39,10 @@ The complete list of routes with their required permissions is generated into th
 | `GET/POST /api/servers/registration-tokens` · `DELETE …/:id` | session | `servers.manage` | Single-use registration tokens |
 | `GET /api/servers/:id` · `PATCH` · `DELETE` | session | `servers.view` / `servers.manage` | Server detail, rename/enable/disable, delete |
 | `POST /api/servers/:id/credentials/rotate` · `…/revoke` | session | `servers.manage` | Credential rotation (secret returned once) and revocation |
+| `GET/POST /api/cloud/groups` · `GET/PATCH/DELETE /api/cloud/groups/:id` | session | `servers.view` / `servers.manage` | Server groups with summary, instances, keys and history ([cloud instances](../architecture/cloud-instances.md)) |
+| `POST /api/cloud/groups/:id/keys` · `POST …/keys/:keyId/revoke` | session | `servers.manage` | Enrollment keys (key returned once); revoke, optionally disconnecting the group's instances |
+| `GET /api/cloud/instances?state=active|ended` · `GET …/:id/events` · `POST …/:id/revoke` | session | `servers.view` / `servers.manage` | Dynamic instances, their lifecycle events, disconnect an instance |
+| `PATCH /api/cloud/servers/:id/group` | session | `servers.manage` | Assign a static server to a group |
 | `GET /api/players` | session | `players.view` | Search (name, previous name, UUID), `online`, `sort`, pagination |
 | `GET /api/players/:uuid` | session | `players.view` (+ `players.view.ip` for IPs) | Profile, name history, recent sessions |
 | `GET /api/players/:uuid/skin` | session | `players.view` | Skin PNG (server-side cached; 404 when unknown) |

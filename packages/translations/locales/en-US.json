@@ -1539,7 +1539,7 @@
     "revokeKey": "Revoke",
     "revokeKeyConfirm": "New instances can no longer register with this key. Running instances keep working until they stop.",
     "revokeKeyAndStop": "Revoke and disconnect",
-    "revokeKeyAndStopConfirm": "Revokes the key and immediately disconnects every running instance it registered. Use this if the key was leaked.",
+    "revokeKeyAndStopConfirm": "Revokes the key and immediately disconnects every running instance of this group. Use this if the key was leaked.",
     "keyRevoked": "Key revoked{count, plural, =0 {} one {; # instance disconnected} other {; # instances disconnected}}.",
     "generatorTitle": "Template configuration",
     "generatorDescription": "Put these files into the template once. They are the same for every instance – names and instance ids come from the cloud system at runtime.",

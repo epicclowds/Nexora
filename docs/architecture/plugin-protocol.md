@@ -6,6 +6,8 @@ Velocity and Paper plugins talk to the backend over HTTPS JSON (`/api/plugin/v1/
 
 `POST /api/plugin/v1/register` with a single-use token → `{ keyId, secret, serverId, serverName, serverType }`. The backend stores only `SHA-256(secret)`.
 
+**Dynamic instances** (cloud systems) instead call `POST /api/plugin/v1/instances/register`, signed like every other request but with the group's enrollment key (`X-MNM-Key-Id: nxe_…`). The response carries short-lived instance credentials (`expiresAt`, renewed by heartbeats) that the plugin keeps in memory only. Body, conflict rules and lifecycle: [cloud-instances.md](cloud-instances.md).
+
 ## Request signing
 
 Every other request is signed:
@@ -32,7 +34,11 @@ A fixed test vector is asserted on both sides (`apps/backend/test/plugin.spec.ts
 | `POST /heartbeat` | both | Status and metrics; Paper also sends players' game modes. The response to Velocity carries `clientDetection` (`enabled`, `debug`, `norisk`, `showRawBrand`) |
 | `POST /events` | Velocity | Ordered batch (≤ 500) of `player.join` (optional `brand` when the client reported it before login completed), `player.switch`, `player.brand`, `player.client` (client confirmed by a client's server API: `client`, `source: "INTEGRATION"`), `player.leave` |
 | `POST /sync` | Velocity | Complete list of connected sessions (with the client brand when known); backend closes missing and opens unknown sessions |
-| `POST /shutdown` | both | Marks the server offline; Velocity's open sessions are closed |
+| `POST /shutdown` | both | Marks the server offline; Velocity's open sessions are closed. Dynamic instances end as `STOPPED` |
+| `POST /instances/register` | dynamic instances | Registration with an enrollment key (see above) |
+| `POST /instances/stopping` | dynamic instances | Graceful shutdown has begun (lifecycle `STOPPING`); `/shutdown` follows after pending data was delivered |
+
+Heartbeats additionally carry `software` (server brand), `softwareVersion` and `regionThreading`. For servers in a group the heartbeat response contains `instance` – the group policy (`group`, `inventoryPolicy`, `statistics`, `heartbeatIntervalSeconds`, `debug`) – which the plugin applies at runtime. Requests with an expired instance credential get `401 EXPIRED`, requests of an ended instance `401 INSTANCE_ENDED`; the plugin then registers again.
 
 ## Idempotency and ordering
 

@@ -14,9 +14,10 @@
 | Authorization | Role-based access control with six default roles, custom roles, wildcard permissions, privilege-escalation prevention, enforced server-side |
 | Audit log | Every administrative action is recorded and searchable |
 | Internationalization | `en-US` default, `de-DE` bundled, per-user language with instant switching, ICU plurals, locale-aware numbers/dates, time-zone aware timestamps, catalogue validation (no HTML/script injection) |
-| Minecraft plugins | Velocity 4 and Paper 26 plugins (Java 25): token registration, HMAC-signed requests with replay protection, ordered event buffering during outages, periodic sync, heartbeats (TPS, MSPT, memory, CPU), `/networkmanager` status command |
+| Minecraft plugins | Velocity 4 and Paper 26 plugins (Java 25), the Paper plugin also on Folia and Canvas (region-aware schedulers, `/nexora selftest`): token registration, HMAC-signed requests with replay protection, ordered event buffering during outages, periodic sync, heartbeats (TPS, MSPT, memory, CPU), `/networkmanager` status command |
 | Players | Search by name, previous name or UUID; live online list; profiles with tabs (Overview, Moderation, Connections, Activity, Notes); 3D skin preview and heads served without third-party requests from the browser; daily playtime chart and weekday/hour heatmap; connection history with IP summary and alternate-account hints (`players.view.ip`); optional approximate GeoLite2 location (`players.view.location`); configurable IP retention |
-| Servers | Registration tokens, live status, credential rotation/revocation, enable/disable, rename, delete; crashed proxies detected and their sessions closed |
+| Servers | Registration tokens, live status, credential rotation/revocation, enable/disable, rename, delete; crashed proxies detected and their sessions closed; detected server software (Paper, Folia, Canvas, …) |
+| Cloud systems | Dynamic servers from CloudNet, SimpleCloud or any template-based system ([guide](docs/installation/cloud.md)): server groups, enrollment keys, automatic registration of each started instance with short-lived in-memory credentials, lifecycle tracking (starting, online, stopping, stopped, crashed, replaced), group views with sensible aggregation, per-group inventory and statistics policies, configuration generator |
 | Statistics | Movement, combat, blocks (per type, ores) and general statistics from Minecraft's own counters plus active/AFK time, chat messages and XP; tick-spread collection; hourly history with 24 h / 7 d / 30 d / custom ranges (partial coverage flagged, resets handled); daily charts; network totals and leaderboards |
 | AntiCheat | Java API for allow-listed AntiCheat plugins and console-only `/anticheatban`; dashboard rule engine per check (action, duration, VL threshold, cooldown), safe defaults (log only), rate limits, idempotent reports, evidence on punishments, event history and daily counters |
 | Inventories | View and edit inventories and Ender Chests per server in a Minecraft-style editor (drag & drop, amount, name, lore, enchantments); per-slot compare-and-set applied atomically on the server thread (no duplication or loss), offline edits queued until the next join, revision history with rollback, full audit trail |
@@ -159,7 +160,7 @@ Moving an existing installation between methods keeps its data: [Moving an exist
 | Backend image | `ghcr.io/epicclowds/nexora/backend:latest` or `:<version>` (`linux/amd64`, `linux/arm64`) |
 | Dashboard image | `ghcr.io/epicclowds/nexora/dashboard:latest` or `:<version>` (`linux/amd64`, `linux/arm64`) |
 | Velocity plugin | `Nexora-Velocity-<version>.jar` (Velocity 4.3.1, Java 25) |
-| Paper plugin | `Nexora-Paper-<version>.jar` (Paper 26.1.2–26.3, Java 25) |
+| Paper plugin | `Nexora-Paper-<version>.jar` (Paper and Folia 26.1.2–26.3, Canvas 26.3, Java 25) |
 | Deployment | `docker-compose.yml` (standalone); optional package with helper scripts: `nexora-deploy-<version>.tar.gz` |
 
 ## Repository layout
@@ -202,6 +203,7 @@ docs/               Architecture, installation, API and development docs
 | v1.3.1 | Minecraft player heads as account avatars, linked-account status, sidebar layout fixes | ✅ released |
 | v1.3.2 | Punishment reason list on /ban and /mute, paginated /nexora reasons | ✅ released |
 | v1.4.0 | Formatted LuckPerms ranks, custom rank displays, reliable client detection (optional NoRisk Client integration) | ✅ released |
+| next | Cloud systems (CloudNet, SimpleCloud, generic): server groups, dynamic instances, enrollment keys; Folia and Canvas support | ✅ implemented, not yet released |
 
 ## Contributing
 

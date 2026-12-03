@@ -15,8 +15,16 @@ Every release is tested in CI by starting real servers with the plugins ([`infra
 | --- | --- |
 | Velocity | 4.3.1 |
 | Paper (= Minecraft version) | 26.1.2, 26.2, 26.3 |
+| Folia | 26.1.2, 26.2, 26.3 |
+| Canvas | 26.3 |
 | Java on the Minecraft servers | 25 or newer |
 | Nexora backend/dashboard | the **same release version** as the plugins |
+
+The same `Nexora-Paper` jar runs on Paper, Folia and Canvas (`folia-supported: true`). In CI each listed version is started for real and `/nexora selftest` is run on it: it checks that work runs on the right thread with the global, region, entity and async schedulers, performs a real container inventory edit with compare-and-set, and checks the detected software (from the server's own brand – Canvas is only reported as Canvas when it says so). What is **not** covered by CI on Folia and Canvas: real players joining, moving between regions and being edited from the dashboard. Canvas publishes no checksums; CI pins its download host and logs the SHA-256. You can run the same check on your own server with `/nexora selftest` (permission `networkmanager.admin`).
+
+On region-threaded servers (Folia, Canvas) TPS and MSPT are per region and are not reported to the dashboard.
+
+For servers started by CloudNet, SimpleCloud or other cloud systems see [Cloud systems and dynamic servers](cloud.md).
 
 Older Velocity 3.x or Paper 1.x servers are not supported (the plugins need the Velocity 4 / Paper 26 APIs and Java 25). Other versions may work but are not tested.
 

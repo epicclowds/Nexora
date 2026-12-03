@@ -28,10 +28,13 @@
 | Statistics | `player_statistics` (current values; a missing row means *never collected*), `player_statistic_snapshots` (history for charts) |
 | Inventories | `player_inventories` (latest snapshot + revision number), `inventory_revisions` (diffs, status: pending/applied/conflict/rolled back) |
 | Punishments | `punishments` (with idempotency key), `punishment_evidence`, `anticheat_events` |
-| Servers | `servers`, `server_credentials` (hashed), `registration_tokens` (hashed, single-use, expiring) |
+| Servers | `servers`, `server_credentials` (hashed, optional `expires_at` for instance credentials), `registration_tokens` (hashed, single-use, expiring) |
+| Cloud | `server_groups` (group policies), `cloud_enrollment_keys` (hashed, revocable, optional expiry), `server_instance_events` (lifecycle history) – see [cloud instances](cloud-instances.md) |
 | Dashboard | `dashboard_users`, `dashboard_roles`, `dashboard_permissions`, `dashboard_role_permissions`, `dashboard_sessions` |
 | System | `audit_logs`, `system_settings`, `language_settings` |
 | Integrations | `linked_minecraft_accounts`, `luckperms_group_mappings`, `permission_sync_states`, `rank_displays` (rank appearance and icons – never used for permissions) |
+
+`servers.name` is not unique: dynamic instances that ended keep their name for history. The unique `servers.active_name` equals the name while a server is static or a running instance and is `NULL` once an instance ended (migration `20261210000000_cloud_instances_server_groups`, additive; existing servers keep their names).
 
 `player_connections` stores the client per connection: `client_brand` (raw, self-reported), `client_name` (normalised), `client_source` (`BRAND` / `INTEGRATION`) and `client_detected_at`. Connections recorded before 1.4.0 only have the raw brand and are normalised when read.
 
