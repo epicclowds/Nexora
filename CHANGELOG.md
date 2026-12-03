@@ -2,7 +2,23 @@
 
 All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/) and [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [1.5.0] – 2026-12-03
+## [1.5.1] – 2026-12-03
+
+First published release of the 1.5 line: contains everything listed under 1.5.0. The 1.5.0 release pipeline stopped at the image security scan, so 1.5.0 was never published as a GitHub Release and its images were not promoted to `latest`.
+
+### Highlights (details under [1.5.0](https://github.com/epicclowds/Nexora/blob/main/CHANGELOG.md#150--2026-12-03-not-published))
+- **Cloud systems and dynamic servers:** server groups with enrollment keys; every server CloudNet, SimpleCloud or any template-based system starts registers itself as its own instance with short-lived in-memory credentials and a tracked lifecycle ([guide](https://github.com/epicclowds/Nexora/blob/main/docs/installation/cloud.md)).
+- **Dashboard:** servers views All / Groups / Dynamic / Static with group aggregation, instance details and history; Settings → Minecraft integration → Cloud templates with a configuration generator.
+- **Folia and Canvas:** the Paper plugin runs on Folia and Canvas (region-aware schedulers, `/nexora selftest`); server software is detected and shown.
+- Migration `20261210000000_cloud_instances_server_groups` is additive; existing data is unaffected.
+
+### Fixed
+- **Dashboard image:** the runtime image no longer contains npm, npx and corepack. They are not needed to run the dashboard, and the npm bundled with the Node base image includes `cross-spawn` 7.0.x (GHSA-ghv9-86vm-4v8m, critical), which failed the release image scan.
+
+### Changed
+- CI builds both Docker images and runs the same vulnerability gate as the release pipeline (critical findings with an available fix fail the build), so such findings are caught before a release is tagged. Findings are reported as annotations.
+
+## [1.5.0] – 2026-12-03 (not published)
 
 Dynamic cloud servers and Folia/Canvas support.
 
