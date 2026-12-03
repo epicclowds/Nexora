@@ -15,6 +15,8 @@
 //              the data written by "setup" is still there.
 //   plugin-tokens       – create registration tokens for real plugin smoke tests.
 //   plugins-registered  – [version] check that the smoke-test plugins registered.
+//   cloud-key           – create the cloud group Lobby and an enrollment key (.smoke-cloud.json).
+//   cloud-instances     – [running|stopped] check the dynamic Lobby instances.
 //
 // Options (environment): SETUP_TOKEN, VERIFY_STATE (default .verify-state.json),
 // VERIFY_PLAYERS (default 2000), LOAD_SECONDS (default 60),
@@ -332,8 +334,58 @@ async function pluginsRegistered() {
   }
 }
 
-const modes = { setup, load, check: checkData, 'plugin-tokens': pluginTokens, 'plugins-registered': pluginsRegistered };
-if (!modes[mode]) fatal(`unknown mode "${mode}" (setup | load | check | plugin-tokens | plugins-registered)`);
+/** Creates the cloud group "Lobby" and an enrollment key for dynamic smoke-test instances (written to SMOKE_CLOUD, default .smoke-cloud.json). */
+async function cloudKey() {
+  const state = loadState();
+  await signIn(state);
+  step('Cloud group and enrollment key for dynamic instances');
+  const group = await call('POST', '/api/cloud/groups', { name: 'Lobby', serverType: 'PAPER', provider: 'GENERIC', maxInstances: 5, inventoryPolicy: 'READ_ONLY', heartbeatIntervalSeconds: 5 });
+  if (!check(group.status === 201, 'group Lobby created', group.body)) return;
+  const key = await call('POST', `/api/cloud/groups/${group.body.id}/keys`, { label: 'ci' });
+  if (!check(key.status === 201 && key.body.enrollmentKey?.startsWith('nxe_'), 'enrollment key created', key.body)) return;
+  writeFileSync(process.env.SMOKE_CLOUD ?? '.smoke-cloud.json', JSON.stringify({ groupId: group.body.id, enrollmentKey: key.body.enrollmentKey }));
+}
+
+/** [running|stopped] Checks the dynamic instances of the group Lobby from the dashboard side. */
+async function cloudInstances() {
+  const state = loadState();
+  const expectation = process.argv[4] ?? 'running';
+  const names = (process.env.SMOKE_INSTANCES ?? 'Lobby-1,Lobby-2').split(',');
+  await signIn(state);
+  step(`Dynamic instances of group Lobby (${expectation})`);
+  const groups = (await call('GET', '/api/cloud/groups')).body ?? [];
+  const lobby = groups.find((g) => g.name === 'Lobby');
+  if (!check(Boolean(lobby), 'group Lobby exists')) return;
+  const detail = (await call('GET', `/api/cloud/groups/${lobby.id}`)).body;
+  for (const name of names) {
+    const instances = detail.instances.filter((i) => i.name === name);
+    check(instances.length === 1, `${name}: exactly one instance (${instances.length})`);
+    const instance = instances[0];
+    if (!instance) continue;
+    check(instance.dynamic && instance.groupId === lobby.id, `${name} is a dynamic instance of Lobby`);
+    check(Boolean(instance.instanceId), `${name} has its own instance id (${instance.instanceId})`);
+    if (expectation === 'running') {
+      check(instance.lifecycle === 'ONLINE' && instance.status === 'ONLINE', `${name} is online (${instance.lifecycle}/${instance.status})`);
+      check(instance.software === 'PAPER', `${name} reports its software (${instance.software})`);
+      check(Boolean(instance.lastHeartbeatAt), `${name} sent heartbeats`);
+    } else {
+      check(instance.lifecycle === 'STOPPED', `${name} stopped gracefully (${instance.lifecycle})`);
+    }
+  }
+  if (expectation === 'running') {
+    const ids = new Set(detail.instances.filter((i) => names.includes(i.name)).map((i) => i.instanceId));
+    check(ids.size === names.length, 'every instance has a distinct instance id');
+    check(lobby.summary.running === names.length, `group summary counts ${lobby.summary.running} running instance(s)`);
+    check(detail.events.filter((e) => e.type === 'REGISTERED').length >= names.length, 'registrations are recorded in the group history');
+  } else {
+    check(detail.events.filter((e) => e.type === 'STOPPED').length >= names.length, 'stops are recorded in the group history');
+    const servers = (await call('GET', '/api/servers')).body ?? [];
+    check(!servers.some((s) => names.includes(s.name) && s.dynamic), 'ended instances are no longer listed as servers');
+  }
+}
+
+const modes = { setup, load, check: checkData, 'plugin-tokens': pluginTokens, 'plugins-registered': pluginsRegistered, 'cloud-key': cloudKey, 'cloud-instances': cloudInstances };
+if (!modes[mode]) fatal(`unknown mode "${mode}" (${Object.keys(modes).join(' | ')})`);
 await modes[mode]();
 console.log(failures === 0 ? '\n✅ Deployment verified.' : `\n❌ ${failures} check(s) failed.`);
 process.exit(failures === 0 ? 0 : 1);

@@ -58,6 +58,8 @@ const notes = `${entry}
 | --- | --- |
 | Velocity | ${compat.velocity.join(', ')} |
 | Paper (Minecraft) | ${compat.paper.join(', ')} |
+| Folia (Minecraft) | ${(compat.folia ?? []).join(', ') || '–'} |
+| Canvas (Minecraft) | ${(compat.canvas ?? []).join(', ') || '–'} |
 | Java (Minecraft servers) | ${compat.java} or newer |
 | Docker host | Docker Engine 24+ with Compose v2, \`linux/amd64\` or \`linux/arm64\` |
 

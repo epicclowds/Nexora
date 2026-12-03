@@ -168,6 +168,39 @@ jobs:
           SMOKE_WORKDIR=$RUNNER_TEMP/smoke WITH_LUCKPERMS=1 bash infrastructure/scripts/plugin-smoke-test.sh velocity "$velocity" "apps/velocity-plugin/build/libs/Nexora-Velocity-$version.jar" http://127.0.0.1:3000 "$(node -p 'require("./.smoke-tokens.json").velocity')"
           SMOKE_WORKDIR=$RUNNER_TEMP/smoke bash infrastructure/scripts/plugin-smoke-test.sh paper "$paper" "apps/paper-plugin/build/libs/Nexora-Paper-$version.jar" http://127.0.0.1:3000 "$(node -p 'require("./.smoke-tokens.json").paper')"
           node infrastructure/scripts/verify-deployment.mjs http://127.0.0.1:3000 plugins-registered "$version"
+      - name: Two dynamic Paper instances register from one template
+        # Same config.properties for both (cloud-mode=dynamic, group Lobby); only the
+        # NEXORA_SERVER_NAME / NEXORA_INSTANCE_ID variables differ, like a cloud system.
+        timeout-minutes: 12
+        run: |
+          version=$(sed -n 's/^pluginVersion=//p' gradle.properties)
+          paper=$(node -p 'require("./infrastructure/compatibility.json").integration.paper')
+          jar="apps/paper-plugin/build/libs/Nexora-Paper-$version.jar"
+          node infrastructure/scripts/verify-deployment.mjs http://127.0.0.1:3000 cloud-key
+          key=$(node -p 'require("./.smoke-cloud.json").enrollmentKey')
+          echo "::add-mask::$key"
+          release="$RUNNER_TEMP/release-cloud"
+          rm -f "$release"
+          pids=()
+          for n in 1 2; do
+            SMOKE_WORKDIR=$RUNNER_TEMP/smoke SMOKE_ENROLLMENT_KEY="$key" SMOKE_INSTANCE_NAME="Lobby-$n" SMOKE_INSTANCE_ID="ci-$(openssl rand -hex 8)"               SMOKE_PORT=$((25570 + n)) SMOKE_HOLD_FILE="$release"               bash infrastructure/scripts/plugin-smoke-test.sh paper "$paper" "$jar" http://127.0.0.1:3000 > "$RUNNER_TEMP/cloud-$n.log" 2>&1 &
+            pids+=($!)
+          done
+          # Wait until both are connected (or one of them failed).
+          for _ in $(seq 1 300); do
+            ready=0
+            for n in 1 2; do [ -e "$RUNNER_TEMP/smoke/paper-$paper-Lobby-$n/ready" ] && ready=$((ready + 1)); done
+            [ "$ready" -eq 2 ] && break
+            for p in "${pids[@]}"; do kill -0 "$p" 2>/dev/null || { cat "$RUNNER_TEMP"/cloud-*.log; exit 1; }; done
+            sleep 1
+          done
+          status=0
+          node infrastructure/scripts/verify-deployment.mjs http://127.0.0.1:3000 cloud-instances running || status=1
+          touch "$release"
+          for p in "${pids[@]}"; do wait "$p" || status=1; done
+          cat "$RUNNER_TEMP"/cloud-*.log
+          [ "$status" -eq 0 ] || exit 1
+          node infrastructure/scripts/verify-deployment.mjs http://127.0.0.1:3000 cloud-instances stopped
       - name: Load test (latency thresholds)
         run: node infrastructure/scripts/verify-deployment.mjs http://127.0.0.1:3000 load
         env:
@@ -203,7 +236,7 @@ jobs:
         if: ${{ always() }}
         run: |
           docker compose down -v || true
-          rm -f .verify-state.json .smoke-tokens.json .env
+          rm -f .verify-state.json .smoke-tokens.json .smoke-cloud.json .env
 
   credentials:
     name: Database credentials (special characters, drift, repair)

@@ -55,10 +55,11 @@ jobs:
       - uses: gradle/actions/setup-gradle@v6
       - id: version
         run: echo "version=$(sed -n 's/^pluginVersion=//p' gradle.properties)" >> "$GITHUB_OUTPUT"
-      # One smoke test per server version listed in infrastructure/compatibility.json.
+      # One smoke test per server and version listed in infrastructure/compatibility.json
+      # (Velocity, Paper, Folia, Canvas; the Paper jar runs on all three Paper-based servers).
       - id: compat
         run: |
-          matrix=$(node -p 'const c=require("./infrastructure/compatibility.json");JSON.stringify([...c.velocity.map(v=>({platform:"velocity",version:v})),...c.paper.map(v=>({platform:"paper",version:v}))])')
+          matrix=$(node -p 'const c=require("./infrastructure/compatibility.json");JSON.stringify([...c.velocity.map(v=>({platform:"velocity",version:v})),...["paper","folia","canvas"].flatMap(p=>(c[p]||[]).map(v=>({platform:p,version:v})))])')
           echo "matrix=$matrix" >> "$GITHUB_OUTPUT"
       - name: Test and build both plugins
         run: ./gradlew clean build --no-daemon --warning-mode=fail
