@@ -2,7 +2,7 @@
 
 **Nexora – Minecraft Network Manager** is a self-hosted administration and player-intelligence platform for Minecraft networks running **Velocity** (proxy) and **Paper** (backend servers): network-wide punishments, player profiles and statistics, AntiCheat integration, inventory management, server monitoring, update notifications and a multilingual web dashboard. It runs with Docker Compose from prebuilt images – nothing is compiled on your server.
 
-> **Status: v1.5.1 – stable.** Backend and dashboard are published as Docker images on GitHub Container Registry, the Minecraft plugins as jars on the [Releases page](https://github.com/epicclowds/Nexora/releases). See the [changelog](CHANGELOG.md).
+> **Status: v1.5.2 – stable.** Backend and dashboard are published as Docker images on GitHub Container Registry, the Minecraft plugins as jars on the [Releases page](https://github.com/epicclowds/Nexora/releases). See the [changelog](CHANGELOG.md).
 
 ## Features
 
@@ -205,6 +205,7 @@ docs/               Architecture, installation, API and development docs
 | v1.4.0 | Formatted LuckPerms ranks, custom rank displays, reliable client detection (optional NoRisk Client integration) | ✅ released |
 | v1.5.0 | Cloud systems (CloudNet, SimpleCloud, generic): server groups, dynamic instances, enrollment keys; Folia and Canvas support | ✅ tagged, superseded by 1.5.1 before publication |
 | v1.5.1 | Everything from 1.5.0; dashboard image without npm (security scan), image scan in CI | ✅ released |
+| v1.5.2 | HEX colours, gradients and formatting for item names and lore with live preview | ✅ released |
 
 ## Contributing
 

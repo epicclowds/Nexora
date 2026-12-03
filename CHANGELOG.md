@@ -2,16 +2,24 @@
 
 All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/) and [Conventional Commits](https://www.conventionalcommits.org/).
 
-## [Unreleased]
+## [1.5.2] – 2026-12-03
+
+Colours and formatting for item names and lore in the inventory editor.
 
 ### Added
-- **Colours and formatting in item names and lore** (inventory editor): legacy codes (`&a`, `&c`, `&6`, `&l`, `&o`, `&r`, …), HEX colours (`&#FF5555`, `<#FF5555>…</#FF5555>`, `<color:#…>`), MiniMessage colour and style tags and gradients (`<gradient:#FF0000:#0000FF>…</gradient>`, `<rainbow>`); `\&` for a literal `&`. Documented in [inventory.md](docs/architecture/inventory.md#colours-and-formatting-in-names-and-lore).
+- **Colours and formatting in item names and lore** (inventory editor): legacy codes (`&a`, `&c`, `&6`, `&l`, `&o`, `&r`, …), HEX colours (`&#FF5555`, `<#FF5555>…</#FF5555>`, `<color:#…>`), MiniMessage colour and style tags and gradients (`<gradient:#FF0000:#0000FF>…</gradient>`, `<rainbow>`); `\&` for a literal `&`. Documented in [inventory.md](https://github.com/epicclowds/Nexora/blob/main/docs/architecture/inventory.md#colours-and-formatting-in-names-and-lore).
 - Live preview below the fields on Minecraft's tooltip background (same in light and dark themes), a colour picker that inserts `&#RRGGBB` at the cursor, a formatting reference and validation messages; changes with malformed colours cannot be queued and are rejected by the backend (`INVALID_FORMATTING`).
 - Existing formatted names and lore (also from other plugins, including gradients) are shown in the editor with their formatting and stay untouched unless edited.
 - `/nexora selftest` also applies a formatted name and lore on the running server and checks them after a serialisation round trip (CI: Paper, Folia, Canvas).
 
 ### Changed
 - Edited names and lore reach the Paper plugin as styled segments (`nameSegments` / `loreSegments`) that it turns into Adventure components; the plain text stays in `name` / `lore` for older plugins and the history. Plugins before 1.5.2 apply the plain text.
+
+### Upgrade notes
+- Update the backend, dashboard and Paper plugins together: plugins before 1.5.2 ignore the formatting and apply only the plain text of edited names and lore.
+
+### Not verified
+- The formatted item was checked on real Paper, Folia and Canvas servers through the item meta and a serialisation round trip, not yet looked at in a Minecraft client.
 
 ## [1.5.1] – 2026-12-03
 
