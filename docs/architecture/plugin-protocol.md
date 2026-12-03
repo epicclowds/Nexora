@@ -38,6 +38,8 @@ A fixed test vector is asserted on both sides (`apps/backend/test/plugin.spec.ts
 | `POST /instances/register` | dynamic instances | Registration with an enrollment key (see above) |
 | `POST /instances/stopping` | dynamic instances | Graceful shutdown has begun (lifecycle `STOPPING`); `/shutdown` follows after pending data was delivered |
 
+Inventory snapshot items may carry `nameSegments` / `loreSegments` (formatting of the custom name and lore), and revisions deliver edited names and lore the same way; see [inventory.md](inventory.md#colours-and-formatting-in-names-and-lore).
+
 Heartbeats additionally carry `software` (server brand), `softwareVersion` and `regionThreading`. For servers in a group the heartbeat response contains `instance` – the group policy (`group`, `inventoryPolicy`, `statistics`, `heartbeatIntervalSeconds`, `debug`) – which the plugin applies at runtime. Requests with an expired instance credential get `401 EXPIRED`, requests of an ended instance `401 INSTANCE_ENDED`; the plugin then registers again.
 
 ## Idempotency and ordering
