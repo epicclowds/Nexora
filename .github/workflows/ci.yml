@@ -124,9 +124,20 @@ jobs:
           context: .
           file: infrastructure/docker/${{ matrix.component }}.Dockerfile
           push: false
+          load: true
           tags: nexora-local/${{ matrix.component }}:ci
           cache-from: type=gha,scope=${{ matrix.component }}
           cache-to: type=gha,mode=max,scope=${{ matrix.component }}
+      # Same gate as the release pipeline, so a vulnerable image is caught before tagging.
+      - name: Vulnerability report (high and critical)
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 image --no-progress --severity HIGH,CRITICAL nexora-local/${{ matrix.component }}:ci | tee report.txt
+      - name: Fail on critical vulnerabilities with an available fix
+        run: |
+          if ! docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 image --no-progress --severity CRITICAL --ignore-unfixed --exit-code 1 --format json nexora-local/${{ matrix.component }}:ci > critical.json; then
+            # Annotations are readable on the run page and via the API without opening the log.
+            node -e 'const r=JSON.parse(require("fs").readFileSync("critical.json","utf8"));for(const t of r.Results||[])for(const v of t.Vulnerabilities||[])console.log("::error title=Critical vulnerability::"+[v.VulnerabilityID,v.PkgName,v.InstalledVersion,"fixed in "+v.FixedVersion,t.Target,v.PkgPath||""].join(" | "))'
+            exit 1
+          fi
 
   deployment:
     name: Deployment, plugins, load test & backup/restore (Docker Compose)

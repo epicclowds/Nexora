@@ -156,9 +156,14 @@ jobs:
         component: [backend, dashboard]
     steps:
       - name: Vulnerability report (high and critical)
-        run: docker run --rm aquasec/trivy:0.76.2 image --no-progress --severity HIGH,CRITICAL "$IMAGE_PREFIX/${{ matrix.component }}:${{ needs.prepare.outputs.version }}" | tee report.txt
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 image --no-progress --severity HIGH,CRITICAL "$IMAGE_PREFIX/${{ matrix.component }}:${{ needs.prepare.outputs.version }}" | tee report.txt
       - name: Fail on critical vulnerabilities with an available fix
-        run: docker run --rm aquasec/trivy:0.76.2 image --no-progress --severity CRITICAL --ignore-unfixed --exit-code 1 "$IMAGE_PREFIX/${{ matrix.component }}:${{ needs.prepare.outputs.version }}"
+        run: |
+          if ! docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.76.2 image --no-progress --severity CRITICAL --ignore-unfixed --exit-code 1 --format json "$IMAGE_PREFIX/${{ matrix.component }}:${{ needs.prepare.outputs.version }}" > critical.json; then
+            # Annotations are readable on the run page and via the API without opening the log.
+            node -e 'const r=JSON.parse(require("fs").readFileSync("critical.json","utf8"));for(const t of r.Results||[])for(const v of t.Vulnerabilities||[])console.log("::error title=Critical vulnerability::"+[v.VulnerabilityID,v.PkgName,v.InstalledVersion,"fixed in "+v.FixedVersion,t.Target,v.PkgPath||""].join(" | "))'
+            exit 1
+          fi
 
   verify:
     name: Verify published images (clean install)

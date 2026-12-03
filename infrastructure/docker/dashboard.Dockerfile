@@ -28,7 +28,9 @@ RUN npm run build -w @mnm/shared-types -w @mnm/translations \
 
 # ── Runtime ──────────────────────────────────────────────────────────
 FROM ${NODE_IMAGE} AS runtime
-RUN apt-get update && apt-get install -y --no-install-recommends tini && rm -rf /var/lib/apt/lists/*
+# The standalone server needs only node: npm, npx and corepack (with their own bundled
+# dependencies) are removed so they cannot contribute vulnerabilities to the image.
+RUN apt-get update && apt-get install -y --no-install-recommends tini && rm -rf /var/lib/apt/lists/* \n && rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \n           /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 WORKDIR /app
 ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
