@@ -5,6 +5,7 @@ import { RealtimeService } from '../realtime/realtime.service';
 import { RedisService } from '../redis/redis.service';
 import { HEARTBEAT_TIMEOUT_MS } from '../servers/servers.service';
 import { PlayerTrackingService } from './player-tracking.service';
+import { CloudService } from '../cloud/cloud.service';
 
 const INTERVAL_MS = 30_000;
 /** A proxy silent for this long is considered crashed; its sessions are closed at its last heartbeat. */
@@ -24,6 +25,7 @@ export class StaleServerMonitor implements OnApplicationBootstrap, OnApplication
     private readonly redis: RedisService,
     private readonly tracking: PlayerTrackingService,
     private readonly realtime: RealtimeService,
+    private readonly cloud: CloudService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -35,9 +37,9 @@ export class StaleServerMonitor implements OnApplicationBootstrap, OnApplication
     if (this.timer) clearInterval(this.timer);
   }
 
-  async run(now = new Date()): Promise<{ markedOffline: number; closedSessions: number }> {
+  async run(now = new Date()): Promise<{ markedOffline: number; closedSessions: number; instancesTimedOut: number }> {
     const lock = await this.redis.client.set('mnm:lock:stale-servers', '1', 'PX', INTERVAL_MS - 1000, 'NX');
-    if (lock !== 'OK') return { markedOffline: 0, closedSessions: 0 };
+    if (lock !== 'OK') return { markedOffline: 0, closedSessions: 0, instancesTimedOut: 0 };
 
     const stale = await this.prisma.server.findMany({
       where: { status: ServerStatus.ONLINE, lastHeartbeatAt: { lt: new Date(now.getTime() - HEARTBEAT_TIMEOUT_MS) } },
@@ -63,6 +65,8 @@ export class StaleServerMonitor implements OnApplicationBootstrap, OnApplication
       closedSessions += closed;
       this.logger.warn(`Closed ${closed} session(s) of unresponsive proxy "${proxy.name}"`);
     }
-    return { markedOffline: stale.length, closedSessions };
+    // Dynamic instances: STALE when late, TIMED_OUT (crashed) after the group timeout.
+    const instances = await this.cloud.checkInstances(now);
+    return { markedOffline: stale.length, closedSessions, instancesTimedOut: instances.timedOut };
   }
 }

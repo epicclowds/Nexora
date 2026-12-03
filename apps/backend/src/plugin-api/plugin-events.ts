@@ -95,6 +95,11 @@ export const heartbeatSchema = z.object({
   memoryUsedBytes: z.number().int().min(0).optional(),
   memoryMaxBytes: z.number().int().min(0).optional(),
   cpuLoad: z.number().min(0).max(1).optional(),
+  /** Server software as reported (Paper brand name, e.g. "Folia", "Canvas"); normalised by the backend. */
+  software: z.string().max(64).optional(),
+  softwareVersion: z.string().max(128).optional(),
+  /** Folia-style regionised multithreading – TPS/MSPT are then not reported as one server-wide value. */
+  regionThreading: z.boolean().optional(),
   /** Paper only: per-player state that is only known on the backend server. */
   players: z
     .array(z.object({ uuid: uuidSchema, gamemode: z.enum(['SURVIVAL', 'CREATIVE', 'ADVENTURE', 'SPECTATOR']) }))

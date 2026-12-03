@@ -6,7 +6,7 @@ Every backend route and what it requires. Permissions are checked on the server 
 "session" = any signed-in dashboard user; "plugin signature" = HMAC-signed request from a registered Minecraft server.
 The `owner` role holds every permission (`*`).
 
-Routes: 149 · public: 12 · plugin: 20 · session only: 17 · checked in handler: 2 · permission-protected: 98
+Routes: 162 · public: 13 · plugin: 21 · session only: 17 · checked in handler: 2 · permission-protected: 109
 
 | Method | Path | Requires |
 | --- | --- | --- |
@@ -32,6 +32,17 @@ Routes: 149 · public: 12 · plugin: 20 · session only: 17 · checked in handle
 | POST | `/api/auth/refresh` | public |
 | POST | `/api/auth/register-linked` | public |
 | GET | `/api/auth/registration` | public |
+| GET | `/api/cloud/groups` | `servers.view` |
+| POST | `/api/cloud/groups` | `servers.manage` |
+| DELETE | `/api/cloud/groups/:id` | `servers.manage` |
+| GET | `/api/cloud/groups/:id` | `servers.view` |
+| PATCH | `/api/cloud/groups/:id` | `servers.manage` |
+| POST | `/api/cloud/groups/:id/keys` | `servers.manage` |
+| POST | `/api/cloud/groups/:id/keys/:keyId/revoke` | `servers.manage` |
+| GET | `/api/cloud/instances` | `servers.view` |
+| GET | `/api/cloud/instances/:id/events` | `servers.view` |
+| POST | `/api/cloud/instances/:id/revoke` | `servers.manage` |
+| PATCH | `/api/cloud/servers/:id/group` | `servers.manage` |
 | GET | `/api/dashboard/summary` | session |
 | GET | `/api/events` | session |
 | GET | `/api/health/live` | public |
@@ -87,6 +98,8 @@ Routes: 149 · public: 12 · plugin: 20 · session only: 17 · checked in handle
 | GET | `/api/plugin/v1/config` | plugin signature |
 | POST | `/api/plugin/v1/events` | plugin signature |
 | POST | `/api/plugin/v1/heartbeat` | plugin signature |
+| POST | `/api/plugin/v1/instances/register` | public |
+| POST | `/api/plugin/v1/instances/stopping` | plugin signature |
 | POST | `/api/plugin/v1/inventories` | plugin signature |
 | GET | `/api/plugin/v1/inventories/pending` | plugin signature |
 | POST | `/api/plugin/v1/inventories/revisions/:id/result` | plugin signature |

@@ -13,6 +13,7 @@ import { normalizeUuid } from '../players/players.controller';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { HISTORY_KEYS, StatisticsService } from './statistics.service';
+import { CloudService } from '../cloud/cloud.service';
 
 const ingestSchema = z.object({
   capturedAt: z.number().int().positive(),
@@ -55,15 +56,22 @@ const leaderboardQuery = z.object({
 @Throttle({ default: { limit: 600, ttl: 60_000 } })
 @Controller('plugin/v1')
 export class PluginStatisticsController {
-  constructor(private readonly statistics: StatisticsService) {}
+  constructor(
+    private readonly statistics: StatisticsService,
+    private readonly cloud: CloudService,
+  ) {}
 
   @Post('statistics')
   @HttpCode(200)
   @ZodBody(ingestSchema)
-  ingest(@Req() req: PluginRequest, @Body() body: z.infer<typeof ingestSchema>) {
+  async ingest(@Req() req: PluginRequest, @Body() body: z.infer<typeof ingestSchema>) {
     const server = req.pluginServer!;
     if (server.type !== ServerType.PAPER) throw new ForbiddenException({ code: 'PAPER_ONLY', message: 'Statistics are reported by Paper servers' });
-    return this.statistics.ingest(server.id, body.players, new Date(Math.min(body.capturedAt, Date.now())));
+    // Static servers: one scope per server. Dynamic instances: per instance (temporary worlds)
+    // or per group and name (persistent worlds), so restarts never count values twice.
+    const scope = server.dynamic ? await this.cloud.statisticsScope(server) : server.id;
+    if (!scope) return { players: 0, changed: 0, ignored: true };
+    return this.statistics.ingest(scope, body.players, new Date(Math.min(body.capturedAt, Date.now())));
   }
 }
 

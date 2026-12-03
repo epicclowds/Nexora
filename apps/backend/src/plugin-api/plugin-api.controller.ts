@@ -14,6 +14,8 @@ import { LuckPermsService } from '../luckperms/luckperms.service';
 import { type PluginRequest, PluginAuthGuard, type PluginServer } from './plugin-auth.guard';
 import { eventBatchSchema, type HeartbeatInput, heartbeatSchema, type PluginEvent, syncSchema, type SyncInput } from './plugin-events';
 import { PlayerTrackingService } from './player-tracking.service';
+import { CloudService } from '../cloud/cloud.service';
+import { normalizeServerSoftware } from '@mnm/shared-types';
 
 /** Recommended heartbeat interval returned to plugins. */
 export const HEARTBEAT_INTERVAL_SECONDS = 15;
@@ -38,6 +40,7 @@ export class PluginApiController {
     private readonly updates: UpdatesService,
     private readonly presets: PresetsService,
     private readonly luckperms: LuckPermsService,
+    private readonly cloud: CloudService,
   ) {}
 
   /** Lets a plugin verify its credentials and clock. */
@@ -79,13 +82,16 @@ export class PluginApiController {
         memoryUsedBytes: body.memoryUsedBytes === undefined ? null : BigInt(body.memoryUsedBytes),
         memoryMaxBytes: body.memoryMaxBytes === undefined ? null : BigInt(body.memoryMaxBytes),
         cpuLoad: body.cpuLoad ?? null,
+        ...(body.software !== undefined ? { software: normalizeServerSoftware(body.software), softwareVersion: body.softwareVersion ?? null, regionThreading: body.regionThreading ?? null } : {}),
       },
     });
+    if (server.dynamic) await this.cloud.onHeartbeat(server.id, server.credentialId);
+    const policy = server.groupId ? await this.cloud.policyFor(server.id) : null;
     if (server.type === ServerType.PAPER && body.players?.length) await this.tracking.updateGamemodes(body.players);
     this.realtime.publish({ type: 'server.updated', serverId: server.id });
     // Cached release information (never a GitHub request): lets the plugins notify staff about updates.
     const update = await this.updates.pluginInfo(body.pluginVersion).catch(() => null);
-    return { serverTime: Date.now(), heartbeatIntervalSeconds: HEARTBEAT_INTERVAL_SECONDS, configRevision: await this.settings.pluginSettingsRevision(), moderationRevision: await this.presets.revision(), update, ...(server.type === ServerType.VELOCITY ? { permissionResync: await this.luckperms.takeResync(), clientDetection: await this.settings.getClientDetection() } : {}) };
+    return { serverTime: Date.now(), heartbeatIntervalSeconds: HEARTBEAT_INTERVAL_SECONDS, configRevision: await this.settings.pluginSettingsRevision(), moderationRevision: await this.presets.revision(), update, ...(policy ? { instance: policy } : {}), ...(server.type === ServerType.VELOCITY ? { permissionResync: await this.luckperms.takeResync(), clientDetection: await this.settings.getClientDetection() } : {}) };
   }
 
   /** Ordered batch of player events from the proxy (join, server switch, client brand, leave). */
@@ -110,6 +116,8 @@ export class PluginApiController {
   async shutdown(@Req() req: PluginRequest) {
     const server = req.pluginServer!;
     await this.prisma.server.update({ where: { id: server.id }, data: { status: ServerStatus.OFFLINE, onlinePlayers: 0 } });
+    // Dynamic instances end here: name freed, credential revoked, history kept.
+    if (server.dynamic) await this.cloud.onShutdown(server.id);
     const closedSessions = server.type === ServerType.VELOCITY ? await this.tracking.closeProxySessions(server.id, new Date()) : 0;
     this.realtime.publish({ type: 'server.updated', serverId: server.id });
     return { closedSessions };

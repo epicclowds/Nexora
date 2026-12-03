@@ -57,10 +57,15 @@ const PUBLIC_ALLOWLIST = new Set([
   'GET /api/i18n/languages',
   'GET /api/i18n/messages/:locale',
   'POST /api/plugin/v1/register',
+  // Cloud instances: HMAC-signed with a group-scoped enrollment key (checked in the service), rate-limited.
+  'POST /api/plugin/v1/instances/register',
   // Staff self-registration: needs a single-use code from /nexora link, rate-limited, off by default.
   'GET /api/auth/registration',
   'POST /api/auth/register-linked',
 ]);
+
+/** Registration endpoints authenticate with a token or an enrollment key instead of a plugin credential. */
+const REGISTRATION_ROUTES = new Set(['POST /api/plugin/v1/register', 'POST /api/plugin/v1/instances/register']);
 
 interface Route {
   method: string;
@@ -159,7 +164,7 @@ describe('route permissions', () => {
     expect(unexpectedSession, 'session route without permission: add @RequirePermissions or allowlist it').toEqual([]);
 
     // Plugin routes are machine-to-machine only.
-    for (const r of routes.filter((x) => x.path.startsWith('/api/plugin/v1/') && id(x) !== 'POST /api/plugin/v1/register')) {
+    for (const r of routes.filter((x) => x.path.startsWith('/api/plugin/v1/') && !REGISTRATION_ROUTES.has(id(x)))) {
       expect(r.access, id(r)).toBe('plugin');
     }
     // Every allowlisted route still exists (keeps the lists honest).

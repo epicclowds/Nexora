@@ -126,7 +126,8 @@ export class PlayerTrackingService {
     const session = await tx.playerSession.findUnique({ where: { sessionKey } });
     if (!session || session.endedAt) return false;
 
-    const server = await tx.server.findUnique({ where: { name: serverName }, select: { id: true } });
+    // The live server with this name: a static server or the running instance (Lobby-1 restarted = a new instance).
+    const server = await tx.server.findUnique({ where: { activeName: serverName }, select: { id: true } });
     const open = await tx.playerServerVisit.findFirst({ where: { sessionId: session.id, leftAt: null }, orderBy: { joinedAt: 'desc' } });
     if (open && server && open.serverId === server.id) return false;
     if (open) await tx.playerServerVisit.update({ where: { id: open.id }, data: { leftAt: at } });

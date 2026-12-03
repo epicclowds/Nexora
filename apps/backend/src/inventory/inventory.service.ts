@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { type AuditActor, AuditService } from '../audit/audit.service';
 import { ActorType, type InventoryKind, InventoryRevisionStatus, type Prisma } from '../generated/prisma/client';
+import { inventoryPolicyOf } from '../cloud/cloud-policy';
 import { PrismaService } from '../prisma/prisma.service';
 import { RealtimeService } from '../realtime/realtime.service';
 import { RedisService } from '../redis/redis.service';
@@ -26,6 +27,8 @@ export class InventoryService {
 
   /** Stores snapshots from a Paper server. The revision only increases when the content changed. */
   async ingest(serverId: string, players: { uuid: string; inventory?: Snapshot; enderChest?: Snapshot }[], capturedAt: Date) {
+    // Groups with inventories disabled (e.g. temporary game inventories) store nothing.
+    if ((await this.policyOf(serverId)).policy === 'DISABLED') return { changed: 0, ignored: true };
     const known = new Set((await this.prisma.player.findMany({ where: { uuid: { in: players.map((p) => p.uuid) } }, select: { uuid: true } })).map((p) => p.uuid));
     let changed = 0;
     for (const p of players.filter((x) => known.has(x.uuid))) {
@@ -54,7 +57,9 @@ export class InventoryService {
 
   /** Pending edits for players currently online on this server, plus requested snapshots. */
   async pendingFor(serverId: string) {
-    const revisions = await this.prisma.inventoryRevision.findMany({
+    const { policy } = await this.policyOf(serverId);
+    // Revisions are never handed to servers whose group does not allow edits (the plugin also refuses them).
+    const revisions = policy !== 'EDIT' ? [] : await this.prisma.inventoryRevision.findMany({
       where: { status: InventoryRevisionStatus.PENDING, inventory: { scope: serverId, player: { online: true, currentServerId: serverId } } },
       orderBy: { createdAt: 'asc' },
       take: 50,
@@ -62,6 +67,7 @@ export class InventoryService {
     });
     const requests = await this.redis.client.spop(REQUEST_KEY(serverId), 100).catch(() => [] as string[]);
     return {
+      inventoryPolicy: policy,
       snapshotRequests: requests,
       revisions: revisions.map((r) => ({
         id: r.id,
@@ -116,10 +122,17 @@ export class InventoryService {
       this.prisma.playerInventory.findMany({ where: { playerUuid: uuid }, select: { scope: true, kind: true, revision: true, capturedAt: true } }),
       this.prisma.player.findUnique({ where: { uuid }, select: { online: true, currentServerId: true } }),
     ]);
-    const servers = await this.prisma.server.findMany({ where: { id: { in: [...new Set(inventories.map((i) => i.scope))] } }, select: { id: true, name: true } });
+    const servers = await this.prisma.server.findMany({
+      where: { id: { in: [...new Set(inventories.map((i) => i.scope))] } },
+      select: { id: true, name: true, dynamic: true, activeName: true, group: { select: { name: true, inventoryPolicy: true } } },
+    });
     return servers.map((s) => ({
       serverId: s.id,
       serverName: s.name,
+      groupName: s.group?.name ?? null,
+      // EDIT: dashboard edits allowed. READ_ONLY / EXTERNAL: snapshots only. Ended instances are history.
+      inventoryPolicy: inventoryPolicyOf(s.group),
+      ended: s.dynamic && s.activeName === null,
       online: Boolean(player?.online && player.currentServerId === s.id),
       kinds: inventories.filter((i) => i.scope === s.id).map((i) => ({ kind: i.kind, revision: i.revision, capturedAt: i.capturedAt.toISOString() })),
     }));
@@ -170,6 +183,7 @@ export class InventoryService {
   async edit(uuid: string, scope: string, kind: Kind, input: EditInput, actor: AuditActor & { userId: string }, ip: string | null) {
     const inventory = await this.prisma.playerInventory.findUnique({ where: { playerUuid_scope_kind: { playerUuid: uuid, scope, kind } } });
     if (!inventory) throw new NotFoundException({ code: 'NO_SNAPSHOT', message: 'No snapshot recorded for this server yet' });
+    await this.assertWritable(scope);
     if (inventory.revision !== input.baseRevision) throw new ConflictException({ code: 'STALE_REVISION', message: 'The inventory changed; reload and try again' });
     await this.assertNoPending(inventory.id);
 
@@ -188,6 +202,7 @@ export class InventoryService {
     const revision = await this.prisma.inventoryRevision.findUnique({ where: { id: revisionId }, include: { inventory: true } });
     if (!revision || revision.inventory.playerUuid !== uuid) throw new NotFoundException();
     if (revision.status !== InventoryRevisionStatus.APPLIED) throw new ConflictException({ code: 'NOT_APPLIED', message: 'Only applied revisions can be rolled back' });
+    await this.assertWritable(revision.inventory.scope);
     await this.assertNoPending(revision.inventoryId);
     const changes = inverseChanges(revision.changes as unknown as ResolvedChange[]);
     return this.createRevision(revision.inventoryId, uuid, revision.inventory.kind, revision.inventory.scope, changes, reason ?? `Rollback of ${revisionId}`, actor, ip, revisionId);
@@ -239,6 +254,23 @@ export class InventoryService {
     });
     this.realtime.publish({ type: 'inventory.changed', uuid });
     return { id: revision.id, status: revision.status };
+  }
+
+  /** Server group policy of an inventory scope (a server id). */
+  private async policyOf(scope: string) {
+    const server = await this.prisma.server.findUnique({ where: { id: scope }, select: { dynamic: true, activeName: true, group: { select: { inventoryPolicy: true } } } });
+    return { policy: inventoryPolicyOf(server?.group), ended: Boolean(server?.dynamic && server.activeName === null) };
+  }
+
+  /**
+   * Edits are only queued where Nexora owns the inventory: never for groups whose
+   * inventories are read-only or managed by another plugin, and never for an
+   * ended instance (the change could never be applied there).
+   */
+  private async assertWritable(scope: string) {
+    const { policy, ended } = await this.policyOf(scope);
+    if (ended) throw new ConflictException({ code: 'INSTANCE_ENDED', message: 'This server instance has stopped; its inventory is kept as history only' });
+    if (policy !== 'EDIT') throw new ConflictException({ code: 'INVENTORY_READ_ONLY', message: 'Inventories of this server group are read-only in Nexora' });
   }
 
   private async assertNoPending(inventoryId: string) {

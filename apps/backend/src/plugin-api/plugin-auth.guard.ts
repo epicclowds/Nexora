@@ -10,6 +10,8 @@ export interface PluginServer {
   name: string;
   type: ServerType;
   credentialId: string;
+  dynamic: boolean;
+  groupId: string | null;
 }
 
 export type PluginRequest = Request & { pluginServer?: PluginServer; rawBody?: Buffer };
@@ -31,6 +33,8 @@ export class PluginAuthGuard implements CanActivate {
 
     const credential = await this.prisma.serverCredential.findUnique({ where: { keyId }, include: { server: true } });
     if (!credential || credential.revokedAt) throw this.unauthorized('UNKNOWN_KEY');
+    // Dynamic instance credentials expire unless used; the plugin then registers again.
+    if (credential.expiresAt && credential.expiresAt <= new Date()) throw this.unauthorized('EXPIRED');
 
     const check = checkSignature({
       signingKeyHex: credential.secretHash,
@@ -52,7 +56,17 @@ export class PluginAuthGuard implements CanActivate {
 
     if (!credential.server.enabled) throw new ForbiddenException({ code: 'SERVER_DISABLED', message: 'This server connection is disabled' });
 
-    req.pluginServer = { id: credential.server.id, name: credential.server.name, type: credential.server.type, credentialId: credential.id };
+    // An ended instance never comes back: a restarted process registers as a new instance.
+    if (credential.server.dynamic && credential.server.activeName === null) throw this.unauthorized('INSTANCE_ENDED');
+
+    req.pluginServer = {
+      id: credential.server.id,
+      name: credential.server.name,
+      type: credential.server.type,
+      credentialId: credential.id,
+      dynamic: credential.server.dynamic,
+      groupId: credential.server.groupId,
+    };
     void this.prisma.serverCredential.update({ where: { id: credential.id }, data: { lastUsedAt: new Date() } }).catch(() => undefined);
     return true;
   }

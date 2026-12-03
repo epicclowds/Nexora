@@ -5,7 +5,7 @@
  */
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import cookieParser from 'cookie-parser';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sha256Hex } from '../src/common/crypto';
@@ -989,6 +989,154 @@ describe.skipIf(!enabled)('backend e2e (MySQL + Redis)', () => {
   });
 
   // ── Phase 9: two-factor authentication ─────────────────────────
+
+  // ── Cloud: dynamic instances from one template ─────────────────
+
+  it('registers dynamic instances from one template, keeps sessions and statistics across instance lifecycles', async () => {
+    const { CloudService } = await import('../src/cloud/cloud.service.js');
+    const cloud = app.get(CloudService);
+    const group = await call('POST', '/api/cloud/groups', { name: 'Lobby', templateName: 'Lobby', maxInstances: 3, heartbeatIntervalSeconds: 10, offlineTimeoutSeconds: 60 });
+    expect(group.status).toBe(201);
+    const key = await call('POST', `/api/cloud/groups/${group.body.id}/keys`, { label: 'Lobby template' });
+    expect(key.status).toBe(201);
+    const raw = key.body.enrollmentKey as string;
+    const enrollment = { keyId: raw.slice(0, raw.indexOf('.')), secret: raw.slice(raw.indexOf('.') + 1) };
+    expect(enrollment.keyId).toMatch(/^nxe_/);
+
+    const register = (name: string, instanceId: string, processId: string = randomUUID(), extra: Record<string, unknown> = {}) =>
+      signed(enrollment, 'POST', '/api/plugin/v1/instances/register', { group: 'Lobby', name, instanceId, processId, serverType: 'PAPER', provider: 'CLOUDNET', templateName: 'Lobby/default', pluginVersion: '1.5.0', software: 'Folia', regionThreading: true, ...extra });
+    const creds = (res: { body: { keyId: string; secret: string } }) => ({ keyId: res.body.keyId, secret: res.body.secret });
+
+    // The same template configuration starts Lobby-1 and Lobby-2: two distinct instances.
+    const process1 = randomUUID();
+    const lobby1 = await register('Lobby-1', 'svc-1', process1);
+    expect(lobby1.status).toBe(201);
+    expect(lobby1.body.secret).toMatch(/^mnm_isk_/);
+    expect(lobby1.body.policy).toMatchObject({ group: 'Lobby', inventoryPolicy: 'EDIT', statistics: true });
+    const lobby2Process = randomUUID();
+    const lobby2 = await register('Lobby-2', 'svc-2', lobby2Process);
+    expect(lobby2.status).toBe(201);
+    expect(lobby2.body.serverId).not.toBe(lobby1.body.serverId);
+
+    // A retried registration of the same process gets fresh credentials; the old ones stop working.
+    const retried = await register('Lobby-1', 'svc-1', process1);
+    expect(retried.body.serverId).toBe(lobby1.body.serverId);
+    expect((await signed(creds(lobby1), 'GET', '/api/plugin/v1/ping')).status).toBe(401);
+    const l1 = creds(retried);
+    const l2 = creds(lobby2);
+
+    // Live identities cannot be taken over – not by name, not by runtime id.
+    expect((await register('Lobby-1', 'svc-9')).body.code).toBe('NAME_COLLISION');
+    expect((await register('Lobby-9', 'svc-2')).body.code).toBe('DUPLICATE_INSTANCE');
+    // The key decides the group, the client-supplied group cannot widen it.
+    expect((await register('BedWars-1', 'svc-b', randomUUID(), { group: 'BedWars' })).status).toBe(403);
+    expect((await register('Lobby-8', 'svc-8', randomUUID(), { serverType: 'VELOCITY' })).body.code).toBe('SERVER_TYPE_MISMATCH');
+    // A static server's name is never available to dynamic instances.
+    expect((await register('lobby', 'svc-s')).body.code).toBe('NAME_COLLISION');
+    // The enrollment key itself is not a plugin credential; forged and replayed registrations fail.
+    expect((await signed(enrollment, 'GET', '/api/plugin/v1/ping')).status).toBe(401);
+    expect((await register('Lobby-7', 'svc-7', randomUUID(), {})).status).toBe(201); // third instance
+    const forged = await signed(enrollment, 'POST', '/api/plugin/v1/instances/register', { name: 'Lobby-6', instanceId: 'x', processId: randomUUID(), serverType: 'PAPER', pluginVersion: '1' }, { 'x-mnm-signature': '0'.repeat(64) });
+    expect(forged.status).toBe(401);
+    // Capacity: the group allows three running instances.
+    expect((await register('Lobby-4', 'svc-4')).body.code).toBe('GROUP_CAPACITY_REACHED');
+
+    // Heartbeats: STARTING → ONLINE, the group policy is returned, Canvas is reported as such.
+    const hb1 = await signed(l1, 'POST', '/api/plugin/v1/heartbeat', { pluginVersion: '1.5.0', onlinePlayers: 1, maxPlayers: 50, memoryUsedBytes: 100, memoryMaxBytes: 1000, software: 'Canvas', softwareVersion: 'Canvas 26.3', regionThreading: true });
+    expect(hb1.status).toBe(200);
+    expect(hb1.body.instance).toMatchObject({ group: 'Lobby', inventoryPolicy: 'EDIT' });
+    await signed(l2, 'POST', '/api/plugin/v1/heartbeat', { pluginVersion: '1.5.0', onlinePlayers: 0, maxPlayers: 50, tps: 19.5, mspt: 12, software: 'Paper' });
+    const overview = await call('GET', '/api/cloud/groups');
+    const lobbyGroup = overview.body.find((g: { name: string }) => g.name === 'Lobby');
+    expect(lobbyGroup.instances).toHaveLength(3);
+    expect(lobbyGroup.summary).toMatchObject({ running: 2, players: 1, capacity: 100, software: ['CANVAS', 'PAPER'], lowestTps: 19.5 });
+    const servers = await call('GET', '/api/servers');
+    const lobby1Info = servers.body.find((s: { id: string }) => s.id === lobby1.body.serverId);
+    expect(lobby1Info).toMatchObject({ dynamic: true, lifecycle: 'ONLINE', software: 'CANVAS', regionThreading: true, groupName: 'Lobby', instanceId: 'svc-1', templateName: 'Lobby/default', cloudProvider: 'CLOUDNET' });
+
+    // The proxy stays authoritative: one network session across instance switches.
+    const proxyId = servers.body.find((s: { name: string }) => s.name === 'proxy-1').id;
+    await call('PATCH', `/api/servers/${proxyId}`, { enabled: true });
+    const proxyCreds = (await call('POST', `/api/servers/${proxyId}/credentials/rotate`)).body;
+    const jeb = { uuid: '853c80ef-3c37-49fd-aa49-938b674adae6', username: 'jeb_' };
+    const cloudSession = '77777777-2222-4333-8444-555555555555';
+    const started = Date.now() - 60_000;
+    expect(
+      (
+        await signed(proxyCreds, 'POST', '/api/plugin/v1/events', {
+          events: [
+            { type: 'player.join', sessionKey: cloudSession, uuid: jeb.uuid, username: jeb.username, at: started },
+            { type: 'player.switch', sessionKey: cloudSession, uuid: jeb.uuid, server: 'Lobby-1', at: started + 1000 },
+            { type: 'player.switch', sessionKey: cloudSession, uuid: jeb.uuid, server: 'Lobby-2', at: started + 20_000 },
+            { type: 'player.switch', sessionKey: cloudSession, uuid: jeb.uuid, server: 'Lobby-1', at: started + 40_000 },
+          ],
+        })
+      ).body,
+    ).toEqual({ applied: 4, skipped: 0 });
+
+    // Statistics of temporary instances add up per instance (scope = runtime instance).
+    expect((await signed(l1, 'POST', '/api/plugin/v1/statistics', { capturedAt: Date.now(), players: [{ uuid: jeb.uuid, stats: { 'mnm:blocks_mined': 7 } }] })).body.changed).toBe(1);
+    expect((await signed(l2, 'POST', '/api/plugin/v1/statistics', { capturedAt: Date.now(), players: [{ uuid: jeb.uuid, stats: { 'mnm:blocks_mined': 5 } }] })).body.changed).toBe(1);
+
+    // Graceful stop of Lobby-2: STOPPING → STOPPED, credentials revoked, the name is free again.
+    expect((await signed(l2, 'POST', '/api/plugin/v1/instances/stopping')).status).toBe(200);
+    expect((await signed(l2, 'POST', '/api/plugin/v1/shutdown')).status).toBe(200);
+    expect((await signed(l2, 'GET', '/api/plugin/v1/ping')).status).toBe(401);
+    const ended = await call('GET', '/api/cloud/instances?state=ended');
+    expect(ended.body.find((s: { id: string }) => s.id === lobby2.body.serverId)).toMatchObject({ lifecycle: 'STOPPED', status: 'OFFLINE', groupName: 'Lobby' });
+
+    // Lobby-1 crashes (no shutdown): the monitor times it out, the session survives on the proxy.
+    const result = await cloud.checkInstances(new Date(Date.now() + 5 * 60_000));
+    expect(result.timedOut).toBeGreaterThanOrEqual(2); // Lobby-1 and the never-started Lobby-7
+    expect((await signed(l1, 'GET', '/api/plugin/v1/ping')).status).toBe(401);
+    const afterCrash = await call('GET', `/api/players/${jeb.uuid}`);
+    expect(afterCrash.body.online).toBe(true);
+    expect(afterCrash.body.currentServer).toBeNull();
+    const events = (await call('GET', `/api/cloud/groups/${group.body.id}`)).body.events.map((e: { type: string }) => e.type);
+    expect(events).toEqual(expect.arrayContaining(['REGISTERED', 'ONLINE', 'STOPPING', 'STOPPED', 'CRASHED', 'TIMED_OUT', 'REJECTED']));
+
+    // The cloud restarts Lobby-1 under the same name and service id: a new runtime instance.
+    const restarted = await register('Lobby-1', 'svc-1');
+    expect(restarted.status).toBe(201);
+    expect(restarted.body.serverId).not.toBe(lobby1.body.serverId);
+    // The crashed process can never come back with its old identity.
+    expect((await register('Lobby-1', 'svc-1', process1)).body.code).toBe('INSTANCE_ENDED');
+    // A gracefully stopped (or revoked) process cannot register again at all.
+    expect((await register('Lobby-2', 'svc-2', lobby2Process)).body.code).toBe('INSTANCE_STOPPED');
+    await signed(proxyCreds, 'POST', '/api/plugin/v1/events', { events: [{ type: 'player.switch', sessionKey: cloudSession, uuid: jeb.uuid, server: 'Lobby-1', at: Date.now() }] });
+    const profile = await call('GET', `/api/players/${jeb.uuid}`);
+    expect(profile.body.currentServer.id).toBe(restarted.body.serverId);
+    expect(profile.body.sessions).toHaveLength(1); // switches are never reconnects
+    expect(profile.body.sessions[0].servers.length).toBeGreaterThanOrEqual(4);
+
+    // Statistics survive the deletion of both instances: 7 + 5.
+    const stats = await call('GET', `/api/players/${jeb.uuid}/statistics?range=all`);
+    expect(stats.body.values['mnm:blocks_mined']).toBe(12);
+
+    // Inventories: read-only groups refuse edits server-side.
+    await call('PATCH', `/api/cloud/groups/${group.body.id}`, { inventoryPolicy: 'READ_ONLY' });
+    const r = creds(restarted);
+    expect((await signed(r, 'POST', '/api/plugin/v1/heartbeat', { pluginVersion: '1.5.0', onlinePlayers: 1 })).body.instance.inventoryPolicy).toBe('READ_ONLY');
+    await signed(r, 'POST', '/api/plugin/v1/inventories', { capturedAt: Date.now(), players: [{ uuid: jeb.uuid, inventory: { fp: 'a'.repeat(64), items: [] } }] });
+    const edit = await call('POST', `/api/players/${jeb.uuid}/inventories/${restarted.body.serverId}/inventory/revisions`, { baseRevision: 1, changes: [{ slot: 0, before: null, after: { id: 'minecraft:dirt', amount: 1 } }] });
+    expect(edit.body.code).toBe('INVENTORY_READ_ONLY');
+    expect((await signed(r, 'GET', '/api/plugin/v1/inventories/pending')).body).toMatchObject({ inventoryPolicy: 'READ_ONLY', revisions: [] });
+
+    // Revoking the enrollment key stops new registrations; running instances continue until revoked.
+    const keys = (await call('GET', `/api/cloud/groups/${group.body.id}`)).body.keys;
+    await call('POST', `/api/cloud/groups/${group.body.id}/keys/${keys[0].id}/revoke`, { stopInstances: false });
+    expect((await register('Lobby-5', 'svc-5')).status).toBe(401);
+    expect((await signed(r, 'GET', '/api/plugin/v1/ping')).status).toBe(200);
+    expect((await call('POST', `/api/cloud/instances/${restarted.body.serverId}/revoke`)).status).toBe(200);
+    expect((await signed(r, 'GET', '/api/plugin/v1/ping')).status).toBe(401);
+
+    // Every registration and rejection is audited.
+    const audit = await call('GET', '/api/audit?action=cloud.instance_registered');
+    expect(audit.status).toBe(200);
+    // Groups with running instances cannot be deleted; afterwards they can, the history stays.
+    expect((await call('DELETE', `/api/cloud/groups/${group.body.id}`)).status).toBe(200);
+    expect((await call('GET', `/api/players/${jeb.uuid}/statistics?range=all`)).body.values['mnm:blocks_mined']).toBe(12);
+  });
 
   it('enrols TOTP two-factor authentication and requires it at login', async () => {
     expect((await call('GET', '/api/auth/me/2fa')).body).toEqual({ enabled: false, recoveryCodesRemaining: 0 });

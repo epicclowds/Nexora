@@ -9,8 +9,10 @@ import { RealtimeService } from '../realtime/realtime.service';
 /** A server whose last heartbeat is older than this is reported as offline. */
 export const HEARTBEAT_TIMEOUT_MS = 60_000;
 
-export function effectiveStatus(server: Pick<Server, 'status' | 'enabled' | 'lastHeartbeatAt'>, now = Date.now()): ServerStatus {
+export function effectiveStatus(server: Pick<Server, 'status' | 'enabled' | 'lastHeartbeatAt'> & Partial<Pick<Server, 'dynamic' | 'activeName'>>, now = Date.now()): ServerStatus {
   if (!server.enabled) return ServerStatus.DISABLED;
+  // An ended dynamic instance is offline for good (a restart registers a new instance).
+  if (server.dynamic && server.activeName === null) return ServerStatus.OFFLINE;
   if (server.status === ServerStatus.PENDING) return ServerStatus.PENDING;
   if (!server.lastHeartbeatAt || now - server.lastHeartbeatAt.getTime() > HEARTBEAT_TIMEOUT_MS) return ServerStatus.OFFLINE;
   return server.status;
@@ -35,6 +37,18 @@ export function serializeServer(s: Server) {
     cpuLoad: s.cpuLoad,
     lastHeartbeatAt: s.lastHeartbeatAt?.toISOString() ?? null,
     createdAt: s.createdAt.toISOString(),
+    software: s.software,
+    softwareVersion: s.softwareVersion,
+    regionThreading: s.regionThreading,
+    groupId: s.groupId,
+    dynamic: s.dynamic,
+    instanceId: s.instanceId,
+    cloudProvider: s.cloudProvider,
+    templateName: s.templateName,
+    lifecycle: s.lifecycle,
+    startedAt: s.startedAt?.toISOString() ?? null,
+    stoppedAt: s.stoppedAt?.toISOString() ?? null,
+    replacedById: s.replacedById,
   };
 }
 
@@ -51,16 +65,24 @@ export class ServersService {
     private readonly realtime: RealtimeService,
   ) {}
 
+  /** Static servers and live dynamic instances; ended instances are listed under /cloud/instances?state=ended. */
   async list() {
-    const servers = await this.prisma.server.findMany({ orderBy: [{ type: 'asc' }, { name: 'asc' }] });
-    return servers.map(serializeServer);
+    const servers = await this.prisma.server.findMany({
+      where: { OR: [{ dynamic: false }, { activeName: { not: null } }] },
+      include: { group: { select: { name: true } } },
+      orderBy: [{ type: 'asc' }, { name: 'asc' }],
+    });
+    return servers.map((s) => ({ ...serializeServer(s), groupName: s.group?.name ?? null }));
   }
 
 
   async detail(id: string) {
     const server = await this.prisma.server.findUnique({
       where: { id },
-      include: { credentials: { orderBy: { createdAt: 'desc' }, select: { id: true, keyId: true, createdAt: true, lastUsedAt: true, revokedAt: true } } },
+      include: {
+        group: { select: { name: true, inventoryPolicy: true, statisticsScope: true } },
+        credentials: { orderBy: { createdAt: 'desc' }, take: 20, select: { id: true, keyId: true, createdAt: true, lastUsedAt: true, revokedAt: true, expiresAt: true } },
+      },
     });
     if (!server) throw new NotFoundException();
     const [connectedPlayers, openProxySessions] = await Promise.all([
@@ -69,6 +91,9 @@ export class ServersService {
     ]);
     return {
       ...serializeServer(server),
+      groupName: server.group?.name ?? null,
+      inventoryPolicy: server.group?.inventoryPolicy ?? 'EDIT',
+      statisticsScope: server.dynamic ? (server.group?.statisticsScope ?? 'INSTANCE') : null,
       connectedPlayers,
       openProxySessions,
       credentials: server.credentials.map((c) => ({
@@ -77,6 +102,7 @@ export class ServersService {
         createdAt: c.createdAt.toISOString(),
         lastUsedAt: c.lastUsedAt?.toISOString() ?? null,
         revokedAt: c.revokedAt?.toISOString() ?? null,
+        expiresAt: c.expiresAt?.toISOString() ?? null,
       })),
     };
   }
@@ -85,8 +111,15 @@ export class ServersService {
   async update(id: string, changes: { name?: string; enabled?: boolean }, actor: AuditActor, ip: string | null) {
     const before = await this.prisma.server.findUnique({ where: { id } });
     if (!before) throw new NotFoundException();
+    if (changes.name !== undefined && changes.name !== before.name) {
+      // Dynamic instances are named by the cloud system (and by velocity.toml).
+      if (before.dynamic) throw new ConflictException({ code: 'DYNAMIC_INSTANCE', message: 'Dynamic instances keep the name their cloud system gave them' });
+      if (await this.prisma.server.findFirst({ where: { activeName: changes.name, NOT: { id } } })) {
+        throw new ConflictException({ code: 'SERVER_NAME_TAKEN', message: 'A server with this name is already registered' });
+      }
+    }
     const updated = await this.prisma.$transaction(async (tx) => {
-      const server = await tx.server.update({ where: { id }, data: changes });
+      const server = await tx.server.update({ where: { id }, data: { ...changes, ...(changes.name !== undefined && !before.dynamic ? { activeName: changes.name } : {}) } });
       await this.audit.record(
         { actor, action: 'servers.updated', targetType: 'server', targetId: id, metadata: { before: { name: before.name, enabled: before.enabled }, changes }, ipAddress: ip },
         tx,
@@ -132,7 +165,7 @@ export class ServersService {
 
   /** Creates a single-use registration token. The plaintext is returned once and never stored. */
   async createRegistrationToken(type: ServerType, name: string, actor: AuditActor, ip: string | null) {
-    if (await this.prisma.server.findUnique({ where: { name } })) {
+    if (await this.prisma.server.findFirst({ where: { activeName: name } })) {
       throw new ConflictException({ code: 'SERVER_NAME_TAKEN', message: 'A server with this name is already registered' });
     }
     const token = TOKEN_PREFIX + randomToken(24);
@@ -198,6 +231,7 @@ export class ServersService {
       const server = await tx.server.create({
         data: {
           name: token.serverName,
+          activeName: token.serverName,
           type: token.serverType,
           status: ServerStatus.OFFLINE,
           pluginVersion: input.pluginVersion,

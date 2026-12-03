@@ -3,6 +3,7 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { SettingsService } from '../settings/settings.service';
+import { CloudService } from '../cloud/cloud.service';
 
 const INTERVAL_MS = 60 * 60_000;
 const EXPIRED_SESSION_GRACE_DAYS = 30;
@@ -23,6 +24,7 @@ export class MaintenanceService implements OnApplicationBootstrap, OnApplication
     private readonly prisma: PrismaService,
     private readonly redis: RedisService,
     private readonly settings: SettingsService,
+    private readonly cloud: CloudService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -53,9 +55,12 @@ export class MaintenanceService implements OnApplicationBootstrap, OnApplication
       await this.prisma.dashboardSession.deleteMany({ where: { expiresAt: { lt: new Date(now.getTime() - EXPIRED_SESSION_GRACE_DAYS * 86_400_000) } } })
     ).count;
     const evidence = await this.purgeRemovedEvidence(now);
+    // Ended cloud instances: history expires per group; player data is never touched.
+    const cloud = await this.cloud.cleanup(now);
     if (connections || auditLogs || sessions || evidence) {
       this.logger.log(`Retention: anonymised ${connections} connection(s) and ${auditLogs} audit entr(y/ies), removed ${sessions} expired session(s), purged ${evidence} removed evidence entr(y/ies)`);
     }
+    if (cloud.events || cloud.instances) this.logger.log(`Retention: removed ${cloud.instances} ended cloud instance(s) and ${cloud.events} instance event(s)`);
     return { connections, auditLogs, sessions, evidence };
   }
 

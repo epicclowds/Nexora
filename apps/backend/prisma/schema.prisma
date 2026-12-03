@@ -492,7 +492,11 @@ enum ServerStatus {
 
 model Server {
   id               String       @id @default(cuid()) @db.VarChar(32)
-  name             String       @unique @db.VarChar(64)
+  /// Display name (velocity.toml name). Not unique: a restarted dynamic instance gets a new row with the same name.
+  name             String       @db.VarChar(64)
+  /// Equals `name` while the server may be addressed by that name (static servers, running dynamic
+  /// instances); null once a dynamic instance has ended. Unique, so two live servers never share a name.
+  activeName       String?      @unique @map("active_name") @db.VarChar(64)
   type             ServerType
   status           ServerStatus @default(PENDING)
   enabled          Boolean      @default(true)
@@ -507,9 +511,30 @@ model Server {
   memoryMaxBytes   BigInt?      @map("memory_max_bytes")
   cpuLoad          Float?       @map("cpu_load")
   lastHeartbeatAt  DateTime?    @map("last_heartbeat_at") @db.DateTime(3)
+  /// Reported software (PAPER, FOLIA, CANVAS, PURPUR, VELOCITY, OTHER) and its version.
+  software         String?      @db.VarChar(16)
+  softwareVersion  String?      @map("software_version") @db.VarChar(128)
+  /// Folia-style regionised multithreading (no single main thread).
+  regionThreading  Boolean?     @map("region_threading")
+  groupId          String?      @map("group_id") @db.VarChar(32)
+  /// Registered automatically through a cloud enrollment key (one row per server process).
+  dynamic          Boolean      @default(false)
+  /// Runtime instance id (cloud service id, NEXORA_INSTANCE_ID or a random id per process).
+  instanceId       String?      @map("instance_id") @db.VarChar(64)
+  /// Random per process start: tells a restart of the same instance id apart from a retried registration.
+  processId        String?      @map("process_id") @db.Char(36)
+  cloudProvider    String?      @map("cloud_provider") @db.VarChar(16)
+  templateName     String?      @map("template_name") @db.VarChar(128)
+  /// InstanceLifecycle (dynamic instances only).
+  lifecycle        String?      @db.VarChar(16)
+  startedAt        DateTime?    @map("started_at") @db.DateTime(3)
+  stoppedAt        DateTime?    @map("stopped_at") @db.DateTime(3)
+  replacedById     String?      @map("replaced_by_id") @db.VarChar(32)
   createdAt        DateTime     @default(now()) @map("created_at") @db.DateTime(3)
   updatedAt        DateTime     @updatedAt @map("updated_at") @db.DateTime(3)
 
+  group              ServerGroup?          @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  instanceEvents     ServerInstanceEvent[]
   credentials        ServerCredential[]
   registrationTokens RegistrationToken[]
   currentPlayers     Player[]            @relation("PlayerCurrentServer")
@@ -519,7 +544,88 @@ model Server {
   antiCheatEvents    AntiCheatEvent[]
 
   @@index([type, status])
+  @@index([name])
+  @@index([groupId, lifecycle])
+  @@index([dynamic, lifecycle, stoppedAt])
+  @@index([instanceId])
   @@map("servers")
+}
+
+/// Logical server group (Lobby, BedWars, …) and the cloud template enrollment for its instances.
+model ServerGroup {
+  id                       String     @id @default(cuid()) @db.VarChar(32)
+  name                     String     @unique @db.VarChar(64)
+  description              String?    @db.VarChar(255)
+  serverType               ServerType @default(PAPER) @map("server_type")
+  /// CloudProvider the template is meant for (documentation and generated config only).
+  provider                 String     @default("GENERIC") @db.VarChar(16)
+  templateName             String?    @map("template_name") @db.VarChar(128)
+  /// Instances may register only while enabled.
+  enabled                  Boolean    @default(true)
+  maxInstances             Int        @default(20) @map("max_instances")
+  inventoryPolicy          String     @default("EDIT") @map("inventory_policy") @db.VarChar(16)
+  statisticsScope          String     @default("INSTANCE") @map("statistics_scope") @db.VarChar(16)
+  heartbeatIntervalSeconds Int        @default(15) @map("heartbeat_interval_seconds")
+  /// Without a heartbeat for this long an instance is marked TIMED_OUT (crashed).
+  offlineTimeoutSeconds    Int        @default(90) @map("offline_timeout_seconds")
+  /// Lifetime of an instance credential without use; heartbeats extend it.
+  credentialTtlMinutes     Int        @default(60) @map("credential_ttl_minutes")
+  /// Ended instances and their history are kept this long.
+  retentionDays            Int        @default(14) @map("retention_days")
+  /// Optional comma-separated CIDR list; registrations from other addresses are refused.
+  allowedNetworks          String?    @map("allowed_networks") @db.VarChar(512)
+  debug                    Boolean    @default(false)
+  createdAt                DateTime   @default(now()) @map("created_at") @db.DateTime(3)
+  updatedAt                DateTime   @updatedAt @map("updated_at") @db.DateTime(3)
+
+  servers        Server[]
+  enrollmentKeys CloudEnrollmentKey[]
+  events         ServerInstanceEvent[]
+
+  @@map("server_groups")
+}
+
+/// Bootstrap secret placed in a cloud template. It can only register instances
+/// of its group (never call the plugin API itself). Only a SHA-256 hash is stored.
+model CloudEnrollmentKey {
+  id              String    @id @default(cuid()) @db.VarChar(32)
+  groupId         String    @map("group_id") @db.VarChar(32)
+  keyId           String    @unique @map("key_id") @db.VarChar(64)
+  secretHash      String    @map("secret_hash") @db.Char(64)
+  label           String?   @db.VarChar(64)
+  createdByUserId String?   @map("created_by_user_id") @db.VarChar(32)
+  expiresAt       DateTime? @map("expires_at") @db.DateTime(3)
+  revokedAt       DateTime? @map("revoked_at") @db.DateTime(3)
+  lastUsedAt      DateTime? @map("last_used_at") @db.DateTime(3)
+  registrations   Int       @default(0)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.DateTime(3)
+
+  group     ServerGroup    @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  createdBy DashboardUser? @relation(fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([groupId])
+  @@map("cloud_enrollment_keys")
+}
+
+/// Lifecycle history of dynamic instances (starts, stops, crashes, rejections).
+model ServerInstanceEvent {
+  id           BigInt   @id @default(autoincrement())
+  groupId      String?  @map("group_id") @db.VarChar(32)
+  serverId     String?  @map("server_id") @db.VarChar(32)
+  instanceName String?  @map("instance_name") @db.VarChar(64)
+  instanceId   String?  @map("instance_id") @db.VarChar(64)
+  /// InstanceEventType
+  type         String   @db.VarChar(16)
+  message      String?  @db.VarChar(255)
+  at           DateTime @default(now()) @db.DateTime(3)
+
+  group  ServerGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  server Server?      @relation(fields: [serverId], references: [id], onDelete: SetNull)
+
+  @@index([groupId, at])
+  @@index([serverId, at])
+  @@index([at])
+  @@map("server_instance_events")
 }
 
 /// Long-lived plugin credential. Only a SHA-256 hash of the secret is stored.
@@ -531,6 +637,8 @@ model ServerCredential {
   createdAt  DateTime  @default(now()) @map("created_at") @db.DateTime(3)
   lastUsedAt DateTime? @map("last_used_at") @db.DateTime(3)
   revokedAt  DateTime? @map("revoked_at") @db.DateTime(3)
+  /// Dynamic instance credentials expire unless used; null = never (static servers).
+  expiresAt  DateTime? @map("expires_at") @db.DateTime(3)
 
   server Server @relation(fields: [serverId], references: [id], onDelete: Cascade)
 
@@ -593,6 +701,7 @@ model DashboardUser {
   notes              PlayerNote[]
   inventoryRevisions InventoryRevision[]
   registrationTokens RegistrationToken[]
+  enrollmentKeys     CloudEnrollmentKey[]
   auditLogs          AuditLog[]
   minecraftLink      LinkedMinecraftAccount?
   statusHistory      StaffAccountStatusHistory[]

@@ -4,6 +4,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AntiCheatModule } from './anticheat/anticheat.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
+import { CloudModule } from './cloud/cloud.module';
 import { PermissionsGuard, SessionGuard } from './auth/guards';
 import { AllExceptionsFilter } from './common/http-exception.filter';
 import { ConfigModule } from './config/config.module';
@@ -51,6 +52,7 @@ import { UsersModule } from './users/users.module';
     UsersModule,
     I18nModule,
     ServersModule,
+    CloudModule,
     DashboardModule,
     PlayersModule,
     PluginApiModule,
