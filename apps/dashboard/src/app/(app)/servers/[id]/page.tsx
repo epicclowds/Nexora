@@ -7,7 +7,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useFormatter, useLocale, useNow, useTranslations } from 'next-intl';
 import { type FormEvent, type ReactNode, useCallback, useEffect, useState } from 'react';
 import { useAuth } from '@/components/auth-provider';
-import { SoftwareBadge } from '@/components/cloud-badges';
+import { SoftwareBadge, softwareName } from '@/components/cloud-badges';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { InstanceDetails } from '@/components/instance-details';
 import { PluginVersionBadge } from '@/components/plugin-version';
@@ -123,7 +123,7 @@ export default function ServerDetailPage() {
             {server.platformVersion && <p className="mt-3 text-xs text-muted-foreground">{t('servers.platform')}: {server.platformVersion}</p>}
             {server.software && (
               <p className="mt-1 text-xs text-muted-foreground">
-                {t('cloud.software')}: {server.software}
+                {t('cloud.software')}: {softwareName(server.software) ?? server.software}
                 {server.softwareVersion ? ` (${server.softwareVersion})` : ''}
                 {server.regionThreading ? ` · ${t('cloud.regionThreadingHint')}` : ''}
               </p>

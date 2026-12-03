@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useFormatter, useLocale, useNow, useTranslations } from 'next-intl';
 import type { ServerGroup, ServerInfo } from '@/lib/api';
 import { formatBytes } from '@/lib/utils';
-import { HealthBadge, LifecycleBadge, SoftwareBadge } from './cloud-badges';
+import { HealthBadge, LifecycleBadge, SoftwareBadge, softwareName } from './cloud-badges';
 import { Badge, Card, StatusDot } from './ui/primitives';
 
 /**
@@ -35,7 +35,7 @@ export function GroupCard({ group }: { group: ServerGroup }) {
             {!group.enabled && <Badge variant="muted">{t('cloud.disabled')}</Badge>}
           </div>
           <div className="mt-1 text-xs text-muted-foreground">
-            {[t(`cloud.providers.${group.provider}`), group.templateName, group.serverType === 'VELOCITY' ? 'Velocity' : 'Paper', s.software.join(', ')].filter(Boolean).join(' · ')}
+            {[t(`cloud.providers.${group.provider}`), group.templateName, group.serverType === 'VELOCITY' ? 'Velocity' : 'Paper', s.software.map((code) => softwareName(code)).filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
           </div>
         </div>
         <div className="flex flex-wrap gap-1 text-xs">

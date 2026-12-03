@@ -52,7 +52,7 @@ export function ServerCard({ server, href }: { server: ServerInfo; href?: string
         <div className="flex flex-col items-end gap-1">
           <div className="flex gap-1">
             <Badge variant={server.type === 'VELOCITY' ? 'info' : 'default'}>{server.type === 'VELOCITY' ? 'Velocity' : 'Paper'}</Badge>
-            {server.software && server.software !== (server.type === 'VELOCITY' ? 'Velocity' : 'Paper') && <SoftwareBadge server={server} />}
+            {server.software && server.software !== server.type && <SoftwareBadge server={server} />}
           </div>
           <span className="text-xs text-muted-foreground">{t(`servers.status.${server.status}`)}</span>
           <PluginVersionBadge pluginVersion={server.pluginVersion} />

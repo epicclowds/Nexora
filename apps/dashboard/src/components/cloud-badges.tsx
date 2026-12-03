@@ -4,13 +4,22 @@ import { useTranslations } from 'next-intl';
 import type { GroupHealth, InstanceLifecycle, ServerInfo } from '@/lib/api';
 import { Badge } from './ui/primitives';
 
+const SOFTWARE_NAMES: Record<string, string> = { PAPER: 'Paper', FOLIA: 'Folia', CANVAS: 'Canvas', PURPUR: 'Purpur', VELOCITY: 'Velocity' };
+
+/** Display name of a detected software code (PAPER, FOLIA, …); null when unknown. */
+export function softwareName(code: string | null | undefined): string | null {
+  if (!code || code === 'UNKNOWN') return null;
+  return SOFTWARE_NAMES[code] ?? (code === 'OTHER' ? 'Other' : code);
+}
+
 /** Server software as reported by the server's own brand (Paper, Folia, Canvas, …). */
 export function SoftwareBadge({ server }: { server: Pick<ServerInfo, 'software' | 'softwareVersion' | 'regionThreading' | 'type'> }) {
   const t = useTranslations('cloud');
-  if (!server.software) return null;
+  const name = softwareName(server.software);
+  if (!name) return null;
   return (
     <Badge variant={server.regionThreading ? 'warning' : 'muted'} title={[server.softwareVersion, server.regionThreading ? t('regionThreading') : null].filter(Boolean).join(' · ')}>
-      {server.software}
+      {name}
     </Badge>
   );
 }
