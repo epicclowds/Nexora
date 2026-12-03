@@ -26,6 +26,8 @@ public final class BackendClient {
     private final HttpClient http;
     private final LongSupplier clock;
     private volatile RequestSigner signer;
+    /** Requests not completed yet: awaited on shutdown, so final statistics and results are not cut off. */
+    private final java.util.Set<CompletableFuture<?>> inFlight = java.util.concurrent.ConcurrentHashMap.newKeySet();
 
     public BackendClient(URI baseUrl, String userAgent, Gson gson, Executor executor) {
         this(baseUrl, userAgent, gson, newHttpClient(executor), System::currentTimeMillis);
@@ -63,6 +65,33 @@ public final class BackendClient {
         return signer != null;
     }
 
+    /** Forgets the credential (dynamic instances whose credential expired or was revoked). */
+    public void clearCredentials() {
+        this.signer = null;
+    }
+
+    /** Request signed with a key other than the server credential (cloud enrollment key). */
+    public CompletableFuture<JsonObject> postSignedWith(RequestSigner with, String path, Object body) {
+        return send("POST", path, body, with);
+    }
+
+    /** Waits until all requests started so far completed, at most until {@code deadlineNanos} (System.nanoTime). */
+    public void awaitInFlight(long deadlineNanos) {
+        for (CompletableFuture<?> future : java.util.List.copyOf(inFlight)) {
+            long remaining = deadlineNanos - System.nanoTime();
+            if (remaining <= 0) return;
+            try {
+                future.get(remaining, java.util.concurrent.TimeUnit.NANOSECONDS);
+            } catch (Exception ignored) {
+                // failed or timed out: nothing more to wait for
+            }
+        }
+    }
+
+    public int inFlightCount() {
+        return inFlight.size();
+    }
+
     /** Unsigned call (registration only). */
     public CompletableFuture<JsonObject> postUnsigned(String path, Object body) {
         return send("POST", path, body, false);
@@ -77,6 +106,13 @@ public final class BackendClient {
     }
 
     private CompletableFuture<JsonObject> send(String method, String path, Object body, boolean signed) {
+        if (!signed) return send(method, path, body, (RequestSigner) null);
+        RequestSigner current = signer;
+        if (current == null) return CompletableFuture.failedFuture(new BackendException(401, "NOT_REGISTERED", "Plugin is not registered"));
+        return send(method, path, body, current);
+    }
+
+    private CompletableFuture<JsonObject> send(String method, String path, Object body, RequestSigner current) {
         byte[] payload = body == null ? new byte[0] : gson.toJson(body).getBytes(StandardCharsets.UTF_8);
         HttpRequest.Builder builder = HttpRequest.newBuilder(baseUrl.resolve(path))
                 .timeout(TIMEOUT)
@@ -84,13 +120,9 @@ public final class BackendClient {
                 .header("Accept", "application/json")
                 .method(method, payload.length == 0 ? HttpRequest.BodyPublishers.noBody() : HttpRequest.BodyPublishers.ofByteArray(payload));
         if (payload.length > 0) builder.header("Content-Type", "application/json");
-        if (signed) {
-            RequestSigner current = signer;
-            if (current == null) return CompletableFuture.failedFuture(new BackendException(401, "NOT_REGISTERED", "Plugin is not registered"));
-            current.headers(method, path, payload, clock.getAsLong()).forEach(builder::header);
-        }
+        if (current != null) current.headers(method, path, payload, clock.getAsLong()).forEach(builder::header);
 
-        return http.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
+        CompletableFuture<JsonObject> future = http.sendAsync(builder.build(), HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8))
                 .handle((response, error) -> {
                     if (error != null) {
                         Throwable cause = error instanceof CompletionException && error.getCause() != null ? error.getCause() : error;
@@ -108,6 +140,9 @@ public final class BackendClient {
                     }
                     return json;
                 });
+        inFlight.add(future);
+        future.whenComplete((ok, error) -> inFlight.remove(future));
+        return future;
     }
 
     private static JsonObject parse(String body) {

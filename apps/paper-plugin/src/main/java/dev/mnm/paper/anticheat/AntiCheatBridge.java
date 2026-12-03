@@ -16,6 +16,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
+import dev.mnm.paper.scheduler.Tasks;
 import org.bukkit.Bukkit;
 import org.bukkit.entity.Player;
 import org.bukkit.plugin.Plugin;
@@ -32,14 +33,16 @@ public final class AntiCheatBridge implements AntiCheatApi {
     private static final Set<String> DISCONNECTING = Set.of("KICK", "TEMP_BAN", "BAN");
 
     private final Plugin owner;
+    private final Tasks tasks;
     private final BackendClient client;
     private final Set<String> integrations;
     private final RateLimiter limiter;
     private final PunishmentTexts texts;
     private final Logger logger;
 
-    public AntiCheatBridge(Plugin owner, BackendClient client, Set<String> integrations, int maxReportsPerMinute, PunishmentTexts texts, Logger logger) {
+    public AntiCheatBridge(Plugin owner, Tasks tasks, BackendClient client, Set<String> integrations, int maxReportsPerMinute, PunishmentTexts texts, Logger logger) {
         this.owner = owner;
+        this.tasks = tasks;
         this.client = client;
         this.integrations = integrations;
         this.limiter = new RateLimiter(maxReportsPerMinute, 60_000);
@@ -112,15 +115,18 @@ public final class AntiCheatBridge implements AntiCheatApi {
 
     private void disconnectLocally(String target, String reason) {
         if (!owner.isEnabled()) return;
-        Bukkit.getScheduler().runTask(owner, () -> {
-            Player player;
-            try {
-                player = Bukkit.getPlayer(UUID.fromString(target));
-            } catch (IllegalArgumentException notUuid) {
-                player = Bukkit.getPlayerExact(target);
-            }
-            if (player != null) player.kick(texts.kickScreen(reason));
-        });
+        // Looking a player up is thread-safe; the kick runs on the thread that owns the player.
+        Player player;
+        try {
+            player = Bukkit.getPlayer(UUID.fromString(target));
+        } catch (IllegalArgumentException notUuid) {
+            player = Bukkit.getPlayerExact(target);
+        }
+        if (player == null) return;
+        Player online = player;
+        tasks.entity(online, () -> {
+            if (online.isOnline()) online.kick(texts.kickScreen(reason));
+        }, () -> {});
     }
 
     /** Fixed-window limiter per integration. */

@@ -3,7 +3,11 @@ package dev.mnm.paper.stats;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
 import dev.mnm.plugin.BackendClient;
-import java.util.ArrayDeque;
+import dev.mnm.paper.scheduler.Tasks;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedDeque;
+import java.util.concurrent.ConcurrentLinkedQueue;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
@@ -23,9 +27,11 @@ import org.slf4j.Logger;
 
 /**
  * Reads Minecraft's built-in per-player statistics and sends them to the
- * backend as absolute values. Collection runs on the main thread but is spread
- * over ticks ({@link #PLAYERS_PER_TICK} players each), so large servers see no
- * single expensive tick. HTTP calls are asynchronous. Values that are zero are
+ * backend as absolute values (idempotent: a retried or repeated upload never
+ * counts anything twice). A round is driven by the global thread and spread
+ * over ticks ({@link #PLAYERS_PER_TICK} players each); every player is read on
+ * the thread that owns them (Paper: main thread, Folia/Canvas: their region),
+ * so no region thread does more than a few players' work. HTTP calls are asynchronous. Values that are zero are
  * omitted (the backend treats "absent" as "not collected or zero").
  */
 public final class StatisticsCollector implements Listener {
@@ -48,10 +54,14 @@ public final class StatisticsCollector implements Listener {
     private final List<Material> items;
     private final List<EntityType> mobs;
 
-    private final Deque<UUID> queue = new ArrayDeque<>();
-    private final List<JsonObject> collected = new ArrayList<>();
+    private final Tasks tasks;
+    private final Deque<UUID> queue = new ConcurrentLinkedDeque<>();
+    private final Queue<JsonObject> collected = new ConcurrentLinkedQueue<>();
+    /** Snapshots scheduled on players' threads and not finished yet. */
+    private final AtomicInteger outstanding = new AtomicInteger();
 
-    public StatisticsCollector(BackendClient client, ActivityTracker activity, java.util.function.Supplier<Set<String>> categories, java.util.function.BooleanSupplier enabled, Logger logger) {
+    public StatisticsCollector(Tasks tasks, BackendClient client, ActivityTracker activity, java.util.function.Supplier<Set<String>> categories, java.util.function.BooleanSupplier enabled, Logger logger) {
+        this.tasks = tasks;
         this.client = client;
         this.activity = activity;
         this.categories = categories;
@@ -62,31 +72,42 @@ public final class StatisticsCollector implements Listener {
         this.mobs = Arrays.stream(EntityType.values()).filter(e -> e.isAlive() && e != EntityType.PLAYER && e.getKey() != null).toList();
     }
 
-    /** Starts a new collection round (main thread). Ignored while a round is still running. */
+    /** Starts a new collection round (global thread). Ignored while a round is still running. */
     public void startRound() {
-        if (!enabled.getAsBoolean() || !queue.isEmpty()) return;
+        if (!enabled.getAsBoolean() || !queue.isEmpty() || outstanding.get() > 0) return;
         Bukkit.getOnlinePlayers().forEach(p -> queue.add(p.getUniqueId()));
     }
 
-    /** Called every tick on the main thread: collects a few players, sends when the round is complete. */
+    /** Called every tick on the global thread: schedules a few players, sends when the round is complete. */
     public void tick() {
         for (int i = 0; i < PLAYERS_PER_TICK && !queue.isEmpty(); i++) {
             Player player = Bukkit.getPlayer(queue.poll());
-            if (player != null && player.isOnline()) collected.add(snapshot(player));
+            if (player == null) continue;
+            outstanding.incrementAndGet();
+            boolean scheduled = tasks.entity(player, () -> {
+                try {
+                    if (player.isOnline()) collected.add(snapshot(player));
+                } finally {
+                    outstanding.decrementAndGet();
+                }
+            }, outstanding::decrementAndGet);
+            if (!scheduled) outstanding.decrementAndGet();
         }
-        if (queue.isEmpty() && !collected.isEmpty()) {
-            send(new ArrayList<>(collected));
-            collected.clear();
+        if (queue.isEmpty() && outstanding.get() == 0 && !collected.isEmpty()) {
+            List<JsonObject> round = new ArrayList<>();
+            for (JsonObject entry; (entry = collected.poll()) != null; ) round.add(entry);
+            send(round);
         }
     }
 
-    /** Final values when a player leaves this server (main thread). */
+    /** Final values when a player leaves this server (the event runs on the player's thread). */
     @EventHandler(priority = EventPriority.MONITOR)
     public void onQuit(PlayerQuitEvent event) {
         if (!enabled.getAsBoolean()) return;
         send(List.of(snapshot(event.getPlayer())));
     }
 
+    /** Player's thread only (reads statistics and persistent data). */
     JsonObject snapshot(Player player) {
         activity.flush(player);
         JsonObject stats = new JsonObject();

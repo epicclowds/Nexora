@@ -28,7 +28,7 @@ import org.bukkit.plugin.Plugin;
  * Tracks values Minecraft does not record itself: active vs. AFK time, chat
  * messages and experience gained. Counters accumulate in memory (thread-safe,
  * chat is async) and are flushed into the player's PersistentDataContainer on
- * the main thread, so they survive restarts like vanilla statistics.
+ * the player's own thread, so they survive restarts like vanilla statistics.
  */
 public final class ActivityTracker implements Listener {
     private final NamespacedKey activeKey;
@@ -55,7 +55,7 @@ public final class ActivityTracker implements Listener {
         this.afkTimeoutMillis = afkTimeoutSeconds * 1000L;
     }
 
-    /** Called once per second on the main thread: adds one second of active or AFK time per online player. */
+    /** Called once per second on the global thread: adds one second of active or AFK time per online player (UUIDs only). */
     public void tick() {
         long now = System.currentTimeMillis();
         for (Player player : Bukkit.getOnlinePlayers()) {
@@ -66,7 +66,7 @@ public final class ActivityTracker implements Listener {
         }
     }
 
-    /** Main thread: moves pending counters into the player's persistent data. */
+    /** Player's thread: moves pending counters into the player's persistent data. */
     public void flush(Player player) {
         Pending p = pending.remove(player.getUniqueId());
         if (p == null) return;

@@ -33,6 +33,16 @@ final class VelocityPlatform implements BackendConnector.Platform {
         return null;
     }
 
+    @Override
+    public String software() {
+        return proxy.getVersion().getName();
+    }
+
+    @Override
+    public String softwareVersion() {
+        return proxy.getVersion().getVersion();
+    }
+
     /** Velocity APIs used here are thread-safe, so no thread hop is needed. */
     @Override
     public CompletableFuture<JsonObject> heartbeat() {

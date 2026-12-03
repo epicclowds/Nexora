@@ -15,6 +15,8 @@ import dev.mnm.paper.anticheat.AntiCheatBanCommand;
 import dev.mnm.paper.anticheat.AntiCheatBridge;
 import dev.mnm.paper.api.AntiCheatApi;
 import dev.mnm.paper.inventory.InventorySync;
+import dev.mnm.paper.scheduler.RegionTasks;
+import dev.mnm.paper.scheduler.Tasks;
 import dev.mnm.paper.stats.ActivityTracker;
 import dev.mnm.paper.stats.StatisticsCollector;
 import io.papermc.paper.command.brigadier.BasicCommand;
@@ -26,11 +28,18 @@ import org.bukkit.command.CommandSender;
 import org.bukkit.plugin.ServicePriority;
 import org.bukkit.plugin.java.JavaPlugin;
 
-/** Paper backend-server plugin: server heartbeats (TPS, MSPT, memory) and per-player game state. */
+/**
+ * Backend-server plugin for Paper, Folia and Canvas: server heartbeats and
+ * per-player game state. All work is scheduled through {@link Tasks}
+ * (region-aware schedulers), so the same jar is correct on Paper's main
+ * thread and on Folia/Canvas region threads.
+ */
 public final class NetworkManagerPaper extends JavaPlugin {
     static final String ADMIN_PERMISSION = "networkmanager.admin";
 
     private BackendConnector connector;
+    private Tasks tasks;
+    private InventorySync inventorySync;
 
     @Override
     public void onEnable() {
@@ -46,16 +55,24 @@ public final class NetworkManagerPaper extends JavaPlugin {
             return;
         }
 
+        ServerSoftware software = ServerSoftware.detect();
+        tasks = new RegionTasks(this, software.regionThreading());
+        getSLF4JLogger().info("Server software: {} {} – {}", software.family(), software.version(),
+                software.regionThreading() ? "region threading (Folia scheduling: entity, region, global and async schedulers)" : "single main thread");
+
         ManagedSettings managed = new ManagedSettings(config, getDataFolder().toPath(), getSLF4JLogger());
         managed.bind(messages);
-        connector = new BackendConnector(getDataFolder().toPath(), config, new PaperPlatform(this), getPluginMeta().getVersion(), getSLF4JLogger());
+        PlayerStates playerStates = new PlayerStates();
+        getServer().getPluginManager().registerEvents(playerStates, this);
+        connector = new BackendConnector(getDataFolder().toPath(), config, new PaperPlatform(this, tasks, software, playerStates), getPluginMeta().getVersion(), getSLF4JLogger());
         connector.useManagedSettings(managed);
         BackendConnector statusSource = connector;
         // Update information from the backend's heartbeat responses. In-game notifications are off on
         // Paper by default (update-notifications=auto): the Velocity proxy notifies the network once.
         UpdateNotifier updates = new UpdateNotifier(messages, getPluginMeta().getVersion(), config.updateNotifications(), false);
         connector.onHeartbeatResponse(updates::accept);
-        getServer().getPluginManager().registerEvents(new UpdateJoinListener(this, updates), this);
+        getServer().getPluginManager().registerEvents(new UpdateJoinListener(tasks, updates), this);
+        SelfTest selfTest = new SelfTest(tasks, software, getSLF4JLogger());
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> event.registrar().register(
                 "networkmanager",
                 "Shows the Nexora connection status (\"update\": update information)",
@@ -64,6 +81,15 @@ public final class NetworkManagerPaper extends JavaPlugin {
                     @Override
                     public void execute(CommandSourceStack source, String[] args) {
                         CommandSender sender = source.getSender();
+                        if (args.length > 0 && "selftest".equalsIgnoreCase(args[0])) {
+                            if (!sender.hasPermission(ADMIN_PERMISSION)) {
+                                sender.sendMessage(messages.prefixed("error.no-permission", java.util.Map.of()));
+                                return;
+                            }
+                            selfTest.run().thenAccept(problems -> sender.sendMessage(net.kyori.adventure.text.Component.text(
+                                    problems.isEmpty() ? "Nexora self-test passed (" + software.family() + ")" : "Nexora self-test failed: " + String.join("; ", problems))));
+                            return;
+                        }
                         if (args.length > 0 && List.of("update", "version").contains(args[0].toLowerCase(Locale.ROOT))) {
                             if (!sender.hasPermission(UpdateNotifier.CHECK_PERMISSION) && !sender.hasPermission(ADMIN_PERMISSION)) {
                                 sender.sendMessage(messages.prefixed("error.no-permission", java.util.Map.of()));
@@ -83,7 +109,7 @@ public final class NetworkManagerPaper extends JavaPlugin {
                     public java.util.Collection<String> suggest(CommandSourceStack source, String[] args) {
                         if (args.length > 1) return List.of();
                         String prefix = args.length == 0 ? "" : args[0].toLowerCase(Locale.ROOT);
-                        return List.of("update", "version").stream().filter(a -> a.startsWith(prefix)).toList();
+                        return List.of("update", "version", "selftest").stream().filter(a -> a.startsWith(prefix)).toList();
                     }
 
                     @Override
@@ -103,7 +129,7 @@ public final class NetworkManagerPaper extends JavaPlugin {
         }
 
         // AntiCheat: Java API (allow-listed integrations) and /anticheatban.
-        AntiCheatBridge anticheat = new AntiCheatBridge(this, connector.client(), config.anticheatIntegrations(), config.anticheatMaxReportsPerMinute(), texts, getSLF4JLogger());
+        AntiCheatBridge anticheat = new AntiCheatBridge(this, tasks, connector.client(), config.anticheatIntegrations(), config.anticheatMaxReportsPerMinute(), texts, getSLF4JLogger());
         getServer().getServicesManager().register(AntiCheatApi.class, anticheat, this, ServicePriority.Normal);
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> event.registrar().register(
                 "anticheatban", "Requests an AntiCheat punishment according to the network rules", List.of(), new AntiCheatBanCommand(anticheat, messages)));
@@ -111,27 +137,36 @@ public final class NetworkManagerPaper extends JavaPlugin {
         // Inventories and statistics follow the managed settings live: the
         // components are always registered and check the effective values,
         // and intervals are re-read on every timer check.
-        InventorySync inventories = new InventorySync(this, connector.client(), managed::inventorySync, managed::enderChestSync, getSLF4JLogger());
+        // Server groups (cloud) can make inventories read-only or disable them and turn statistics off.
+        BackendConnector policySource = connector;
+        java.util.function.BooleanSupplier statisticsEnabled = () -> managed.statisticsEnabled() && policySource.policy().current().statistics();
+        InventorySync inventories = new InventorySync(tasks, this::isEnabled, connector.client(), managed::inventorySync, managed::enderChestSync, () -> policySource.policy().current(), getSLF4JLogger());
+        inventorySync = inventories;
         getServer().getPluginManager().registerEvents(inventories, this);
         connector.every3Seconds(inventories::poll);
-        getServer().getScheduler().runTaskTimer(this, new IntervalTask(managed::inventorySyncIntervalSeconds, inventories::snapshotAll), 20L, 20L);
+        tasks.repeatGlobal(new IntervalTask(managed::inventorySyncIntervalSeconds, inventories::snapshotAll), 20L, 20L);
 
         ActivityTracker activity = new ActivityTracker(this, config.afkTimeoutSeconds());
-        StatisticsCollector statistics = new StatisticsCollector(connector.client(), activity, managed::statisticsCategories, managed::statisticsEnabled, getSLF4JLogger());
+        StatisticsCollector statistics = new StatisticsCollector(tasks, connector.client(), activity, managed::statisticsCategories, statisticsEnabled, getSLF4JLogger());
         getServer().getPluginManager().registerEvents(activity, this);
         getServer().getPluginManager().registerEvents(statistics, this);
-        getServer().getScheduler().runTaskTimer(this, () -> {
-            if (managed.statisticsEnabled()) activity.tick();
+        tasks.repeatGlobal(() -> {
+            if (statisticsEnabled.getAsBoolean()) activity.tick();
         }, 20L, 20L);
-        getServer().getScheduler().runTaskTimer(this, statistics::tick, 1L, 1L);
-        getServer().getScheduler().runTaskTimer(this, new IntervalTask(managed::statisticsIntervalSeconds, statistics::startRound), 20L, 20L);
+        tasks.repeatGlobal(statistics::tick, 1L, 1L);
+        tasks.repeatGlobal(new IntervalTask(managed::statisticsIntervalSeconds, statistics::startRound), 20L, 20L);
 
         connector.start();
     }
 
     @Override
     public void onDisable() {
+        // Players were kicked before plugins are disabled: their final statistics and
+        // inventory snapshots are in flight and awaited by stop(); unacknowledged
+        // inventory results are re-sent once more.
+        if (inventorySync != null) inventorySync.reportPending();
         if (connector != null) connector.stop(Duration.ofSeconds(5));
+        if (tasks != null) tasks.cancelAll();
     }
 
     /**

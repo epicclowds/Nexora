@@ -7,18 +7,18 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.plugin.Plugin;
+import dev.mnm.paper.scheduler.Tasks;
 
 /**
  * Optional update notification on Paper servers (update-notifications=true;
  * by default the Velocity proxy notifies the network once). Cached data only.
  */
 final class UpdateJoinListener implements Listener {
-    private final Plugin plugin;
+    private final Tasks tasks;
     private final UpdateNotifier notifier;
 
-    UpdateJoinListener(Plugin plugin, UpdateNotifier notifier) {
-        this.plugin = plugin;
+    UpdateJoinListener(Tasks tasks, UpdateNotifier notifier) {
+        this.tasks = tasks;
         this.notifier = notifier;
     }
 
@@ -26,8 +26,8 @@ final class UpdateJoinListener implements Listener {
     public void onJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         if (!notifier.shouldNotify(player.getUniqueId(), player.hasPermission(UpdateNotifier.NOTIFY_PERMISSION), Instant.now())) return;
-        plugin.getServer().getScheduler().runTaskLater(plugin, () -> {
+        tasks.entityLater(player, 60L, () -> {
             if (player.isOnline()) notifier.notificationLines().forEach(player::sendMessage);
-        }, 60L);
+        }, () -> {});
     }
 }

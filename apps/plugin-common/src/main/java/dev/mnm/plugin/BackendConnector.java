@@ -16,6 +16,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import dev.mnm.plugin.cloud.CloudIdentity;
+import dev.mnm.plugin.cloud.CloudMode;
+import dev.mnm.plugin.cloud.InstancePolicy;
 import org.slf4j.Logger;
 
 /**
@@ -37,6 +40,20 @@ public final class BackendConnector {
 
         /** Heartbeat body without pluginVersion/platform fields; may complete on another thread. */
         CompletableFuture<JsonObject> heartbeat();
+
+        /** Software name as reported by the server (Paper's brand: "Paper", "Folia", "Canvas", …). */
+        default String software() {
+            return null;
+        }
+
+        default String softwareVersion() {
+            return null;
+        }
+
+        /** Folia-style regionised multithreading (no single main thread). */
+        default boolean regionThreading() {
+            return false;
+        }
 
         /** Proxy only: currently connected sessions for /sync. */
         default Optional<JsonArray> sessions() {
@@ -71,6 +88,13 @@ public final class BackendConnector {
     private volatile String lastError;
     private volatile long nextFlushAt;
     private volatile long backoffMs = 1000;
+    private final InstancePolicy policy = new InstancePolicy();
+    private final AtomicBoolean loopsScheduled = new AtomicBoolean();
+    private final AtomicBoolean registering = new AtomicBoolean();
+    /** Set for dynamic cloud instances: identity and enrollment key (credentials then live in memory only). */
+    private volatile CloudIdentity identity;
+    private volatile RequestSigner enrollment;
+    private volatile boolean instanceStopped;
 
     public BackendConnector(Path dataDirectory, PluginConfig config, Platform platform, String pluginVersion, Logger logger) {
         this.dataDirectory = dataDirectory;
@@ -82,9 +106,36 @@ public final class BackendConnector {
         this.io = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("mnm-io-", 0).factory());
         this.client = new BackendClient(config.backendUrl(), "Nexora-" + platform.type() + "/" + pluginVersion, new Gson(), io);
         this.queue = new EventQueue(config.maxQueuedEvents());
+        heartbeatListeners.add(policy::accept);
+    }
+
+    /** Group policy (inventory, statistics) reported by the backend; unrestricted outside groups. */
+    public InstancePolicy policy() {
+        return policy;
+    }
+
+    /** The dynamic instance identity, or null for a static server. */
+    public CloudIdentity identity() {
+        return identity;
     }
 
     public void start() {
+        start(System.getenv(), Path.of("").toAbsolutePath());
+    }
+
+    void start(Map<String, String> env, Path workDir) {
+        Optional<CloudMode.Decision> cloud;
+        try {
+            cloud = CloudMode.decide(config, env, workDir);
+        } catch (RuntimeException e) {
+            lastError = e.getMessage();
+            logger.error("Cloud mode: {}", e.getMessage());
+            return;
+        }
+        if (cloud.isPresent()) {
+            startDynamic(cloud.get());
+            return;
+        }
         try {
             credentials = Credentials.load(dataDirectory).orElse(null);
         } catch (IOException e) {
@@ -138,7 +189,106 @@ public final class BackendConnector {
         });
     }
 
+    /**
+     * Dynamic instance: registers with the enrollment key on every start. The
+     * issued credential stays in memory only – a credentials.properties copied
+     * into a template is ignored, so copies never share an identity.
+     */
+    private void startDynamic(CloudMode.Decision decision) {
+        String[] key = CloudMode.splitKey(decision.enrollmentKey());
+        if (key == null) {
+            lastError = "Invalid enrollment key";
+            logger.error("The cloud enrollment key is malformed. Copy it again from Dashboard -> Settings -> Minecraft Integration -> Cloud Templates.");
+            return;
+        }
+        if (java.nio.file.Files.exists(dataDirectory.resolve(Credentials.FILE_NAME))) {
+            logger.warn("{} is ignored on dynamic instances (each instance registers on its own). Remove it from the template.", Credentials.FILE_NAME);
+        }
+        identity = decision.identity();
+        enrollment = new RequestSigner(key[0], key[1]);
+        logger.info("Cloud mode: dynamic instance \"{}\" of group \"{}\" (instance id {}, source: {})", identity.name(), identity.group(), identity.instanceId(), identity.source());
+        registerInstance();
+    }
+
+    private void registerInstance() {
+        CloudIdentity id = identity;
+        if (id == null || instanceStopped || scheduler.isShutdown() || !registering.compareAndSet(false, true)) return;
+        JsonObject body = new JsonObject();
+        body.addProperty("group", id.group());
+        body.addProperty("name", id.name());
+        body.addProperty("instanceId", id.instanceId());
+        body.addProperty("processId", id.processId());
+        body.addProperty("serverType", platform.type());
+        body.addProperty("provider", id.provider());
+        if (id.templateName() != null) body.addProperty("templateName", id.templateName());
+        body.addProperty("pluginVersion", pluginVersion);
+        body.addProperty("platformVersion", platform.platformVersion());
+        if (platform.minecraftVersion() != null) body.addProperty("minecraftVersion", platform.minecraftVersion());
+        addSoftware(body);
+        client.postSignedWith(enrollment, "/api/plugin/v1/instances/register", body).whenComplete((response, error) -> {
+            registering.set(false);
+            if (error != null) {
+                onRegistrationFailure(unwrap(error));
+                return;
+            }
+            Credentials issued = new Credentials(response.get("keyId").getAsString(), response.get("secret").getAsString(), response.get("serverId").getAsString(), response.get("serverName").getAsString());
+            credentials = issued;
+            client.useCredentials(issued);
+            if (response.has("policy") && response.get("policy").isJsonObject()) policy.apply(response.getAsJsonObject("policy"));
+            logger.info("Registered with the backend as \"{}\" (dynamic instance of group \"{}\", instance id {})", issued.serverName(), id.group(), id.instanceId());
+            syncRequested = true;
+            scheduleLoops();
+        });
+    }
+
+    private void onRegistrationFailure(BackendException e) {
+        lastError = e.code() + ": " + e.getMessage();
+        long retrySeconds;
+        switch (e.code()) {
+            case "INSTANCE_ENDED" -> {
+                // Timed out while still running (e.g. a network outage): continue as a new instance.
+                identity = identity.withNewProcess();
+                logger.warn("The backend had marked this instance as ended ({}); registering again as a new instance.", e.getMessage());
+                retrySeconds = 1;
+            }
+            case "INSTANCE_STOPPED" -> {
+                instanceStopped = true;
+                logger.error("This instance was stopped or revoked in the dashboard. Restart the server to register again.");
+                return;
+            }
+            case "NAME_COLLISION", "DUPLICATE_INSTANCE", "GROUP_CAPACITY_REACHED" -> {
+                logger.warn("Instance registration refused ({}): {} Retrying in 30 seconds.", e.code(), e.getMessage());
+                retrySeconds = 30;
+            }
+            default -> {
+                if (e.isAuthenticationFailure()) {
+                    logger.error("The enrollment key was rejected ({}). Check NEXORA_ENROLLMENT_KEY / cloud-enrollment-key; retrying in 5 minutes.", e.code());
+                    retrySeconds = 300;
+                } else if (e.status() == 403 || e.status() == 400) {
+                    logger.error("Instance registration refused ({}): {} Retrying in 60 seconds.", e.code(), e.getMessage());
+                    retrySeconds = 60;
+                } else {
+                    logger.warn("Instance registration failed ({}), retrying in 15 seconds", e.getMessage());
+                    retrySeconds = e.status() == 429 ? 60 : 15;
+                }
+            }
+        }
+        if (!scheduler.isShutdown()) scheduler.schedule(this::registerInstance, retrySeconds, TimeUnit.SECONDS);
+    }
+
+    private void addSoftware(JsonObject body) {
+        String software = platform.software();
+        if (software == null) return;
+        body.addProperty("software", software);
+        if (platform.softwareVersion() != null) body.addProperty("softwareVersion", platform.softwareVersion());
+        body.addProperty("regionThreading", platform.regionThreading());
+    }
+
     private void scheduleLoops() {
+        if (!loopsScheduled.compareAndSet(false, true)) {
+            scheduler.execute(this::heartbeat);
+            return;
+        }
         scheduler.execute(this::heartbeat);
         scheduler.scheduleWithFixedDelay(this::heartbeat, config.heartbeatIntervalSeconds(), config.heartbeatIntervalSeconds(), TimeUnit.SECONDS);
         scheduler.scheduleWithFixedDelay(this::flush, 1, 1, TimeUnit.SECONDS);
@@ -192,6 +342,7 @@ public final class BackendConnector {
                     body.addProperty("pluginVersion", pluginVersion);
                     body.addProperty("platformVersion", platform.platformVersion());
                     if (platform.minecraftVersion() != null) body.addProperty("minecraftVersion", platform.minecraftVersion());
+                    addSoftware(body);
                     return client.post("/api/plugin/v1/heartbeat", body);
                 })
                 .whenComplete((response, error) -> {
@@ -297,7 +448,13 @@ public final class BackendConnector {
         lastError = e.code() + ": " + e.getMessage();
         if (connected) logger.warn("Lost connection to the backend during {}: {}. Events are buffered ({} pending).", what, e.getMessage(), queue.size());
         else if (config.debug()) logger.warn("{} failed: {}", what, e.getMessage());
-        if (e.isAuthenticationFailure()) {
+        if (e.isAuthenticationFailure() && identity != null) {
+            // Dynamic instance: the short-lived credential expired or the instance was ended – register again.
+            logger.warn("The instance credential is no longer valid ({}); registering again.", e.code());
+            credentials = null;
+            client.clearCredentials();
+            registerInstance();
+        } else if (e.isAuthenticationFailure()) {
             logger.error("The backend rejected this server's credentials ({}). If they were rotated or revoked, delete {} and register again with a new token.", e.code(), Credentials.FILE_NAME);
         } else if (e.status() == 403) {
             logger.error("The backend refused this server: {}", e.getMessage());
@@ -316,6 +473,14 @@ public final class BackendConnector {
         if (credentials != null) {
             long deadline = System.nanoTime() + timeout.toNanos();
             try {
+                if (identity != null) {
+                    // Dynamic instance: mark it STOPPING first, then deliver what is pending.
+                    client.post("/api/plugin/v1/instances/stopping", Map.of()).get(Math.min(remaining(deadline), TimeUnit.SECONDS.toNanos(2)), TimeUnit.NANOSECONDS);
+                }
+            } catch (Exception e) {
+                logger.warn("Could not announce the shutdown to the backend: {}", e.getMessage());
+            }
+            try {
                 while (queue.size() > 0 && System.nanoTime() < deadline) {
                     List<JsonObject> batch = queue.peek(BATCH_SIZE);
                     JsonObject body = new JsonObject();
@@ -325,6 +490,8 @@ public final class BackendConnector {
                     client.post("/api/plugin/v1/events", body).get(remaining(deadline), TimeUnit.NANOSECONDS);
                     queue.acknowledge(batch);
                 }
+                // Final statistics, inventory snapshots and results (sent when players were kicked).
+                client.awaitInFlight(deadline - TimeUnit.SECONDS.toNanos(1));
                 client.post("/api/plugin/v1/shutdown", Map.of()).get(Math.max(remaining(deadline), TimeUnit.SECONDS.toNanos(1)), TimeUnit.NANOSECONDS);
             } catch (Exception e) {
                 logger.warn("Could not notify the backend about the shutdown ({} event(s) undelivered): {}", queue.size(), e.getMessage());

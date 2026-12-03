@@ -35,7 +35,15 @@ public record PluginConfig(
         String appealUrl,
         String updateNotifications,
         boolean managedSettings,
-        boolean debug) {
+        boolean debug,
+        String cloudMode,
+        String cloudProvider,
+        String cloudGroup,
+        String cloudEnrollmentKey,
+        String cloudServerName) {
+
+    /** off = always a static server; dynamic = always a cloud instance; auto = dynamic when a cloud environment is detected. */
+    public static final java.util.Set<String> CLOUD_MODES = java.util.Set.of("off", "dynamic", "auto");
 
     public static final java.util.Set<String> STATISTIC_CATEGORIES = java.util.Set.of("movement", "combat", "blocks", "general");
 
@@ -79,7 +87,17 @@ public record PluginConfig(
                 appealUrl(p.getProperty("appeal-url", "").trim()),
                 p.getProperty("update-notifications", "auto").trim(),
                 bool(p, "managed-settings", true),
-                bool(p, "debug", false));
+                bool(p, "debug", false),
+                oneOf(p.getProperty("cloud-mode", "auto"), CLOUD_MODES, "auto"),
+                oneOf(p.getProperty("cloud-provider", "auto"), java.util.Set.of("auto", "generic", "cloudnet", "simplecloud"), "auto"),
+                p.getProperty("cloud-group", "").trim(),
+                p.getProperty("cloud-enrollment-key", "").trim(),
+                p.getProperty("cloud-server-name", "").trim());
+    }
+
+    private static String oneOf(String raw, java.util.Set<String> allowed, String fallback) {
+        String value = raw == null ? "" : raw.trim().toLowerCase(Locale.ROOT);
+        return allowed.contains(value) ? value : fallback;
     }
 
     /** The backend URL is the dashboard address; the API lives under /api. Paths are not supported. */

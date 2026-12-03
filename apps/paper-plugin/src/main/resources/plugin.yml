@@ -7,9 +7,14 @@ main: dev.mnm.paper.NetworkManagerPaper
 description: Connects this Paper server to Nexora – Minecraft Network Management
 authors: [Nexora contributors]
 api-version: '26.1'
+# Audited for Folia/Canvas (1.5): every task runs on the scheduler owning its data – players on
+# their entity scheduler, blocks on the region scheduler, server-wide work on the global region,
+# HTTP asynchronously; the BukkitScheduler is not used. Verified on real servers by
+# /nexora selftest in CI (infrastructure/compatibility.json).
+folia-supported: true
 permissions:
   networkmanager.admin:
-    description: Allows /networkmanager (connection status)
+    description: Allows /networkmanager (connection status, selftest)
     default: op
   networkmanager.update.notify:
     description: Receives in-game Nexora update notifications (only with update-notifications=true on Paper)
