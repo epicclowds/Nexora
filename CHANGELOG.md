@@ -2,6 +2,31 @@
 
 All notable changes are documented here. The project follows [Semantic Versioning](https://semver.org/) and [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [Unreleased]
+
+Chat and command logging, player activity history and dashboard customization.
+
+### Added
+- **Chat and command logging** (off by default, [documentation](https://github.com/epicclowds/Nexora/blob/main/docs/architecture/activity-logging.md)): messages from Paper, Folia and Canvas servers and commands from Velocity and all servers in one place, including dynamic cloud instances. **Monitoring → Chat Logs** and **Command Logs** with server-side filters, details and CSV/JSON export.
+- **Live chat** with pause and resume.
+- **Chat History** and **Command History** in player profiles.
+- **Redaction before storage:** arguments of login, password, token, account-link and private message commands are never recorded; unknown commands are recorded by name only. Applied in the plugins and again in the backend.
+- **Settings → Monitoring & Logging:** server groups, cancelled messages, denied commands, approved, sensitive and excluded commands, retention (30 days by default, at most 365), collection status, deletion and anonymisation. Changes reach the plugins without a restart; recording more has to be confirmed.
+- `ChatLogApi` for chat plugins with their own channels.
+- **Settings → Appearance & Branding** ([documentation](https://github.com/epicclowds/Nexora/blob/main/docs/architecture/appearance.md)): names, logos, favicon, footer, accent colours and presets, sidebar layout and login page with a light/dark preview and reset. Stored in MySQL, effective immediately.
+- **Dashboard widgets:** show, hide and order figures and panels, compact spacing, a network default and personal layouts; new panels for recent punishments, AntiCheat events and network performance.
+- Permissions `monitoring.chat.view`, `.live`, `.export`, `monitoring.commands.view`, `.export`, `monitoring.logging.settings`, `.retention` – only the Owner has them by default.
+
+### Changed
+- The navigation is grouped, and the sidebar can be collapsed. Success and online indicators keep their green independently of the accent colour.
+
+### Upgrade notes
+- Update the backend, dashboard and plugins together. The migration `20261223000000_activity_logging_and_branding` only adds tables.
+- Operators may have to inform their players and need a legal basis before turning logging on.
+
+### Not verified
+- Chat capture is covered by unit tests and simulated plugin traffic, not by real players on a running server. No third-party chat plugin was tested with `ChatLogApi`.
+
 ## [1.5.2] – 2026-12-03
 
 Colours and formatting for item names and lore in the inventory editor.

@@ -89,6 +89,16 @@ The complete list of routes with their required permissions is generated into th
 | `GET /api/players/:uuid/punishments` | session | `punishments.history` | History and active ban/mute |
 | `GET/POST /api/players/:uuid/notes` · `DELETE …/:noteId` | session | `players.notes` | Internal staff notes |
 | `GET /api/events` | session | per event | Server-Sent Events stream ([realtime](../architecture/realtime.md)) |
+| `GET /api/monitoring/chat` · `…/chat/export` | session | `monitoring.chat.view` (+ `monitoring.chat.export`) | Chat logs (`player`, `server`, `group`, `status`, `q`, `from`, `to`, `cursor`, `limit`); export with `format=csv\|json` |
+| `GET /api/monitoring/chat/live` | session | `monitoring.chat.live` | Newest messages, `after` = highest known id (`403 LIVE_CHAT_DISABLED` while off) |
+| `GET /api/monitoring/commands` · `…/commands/:id` · `…/commands/export` | session | `monitoring.commands.view` (+ `monitoring.commands.export`) | Command logs (additionally `command`, `source`, `executorType`), details, export |
+| `GET /api/monitoring/filters` · `…/status` | session | a log permission · `monitoring.logging.settings` | Filter values · what connected plugins record |
+| `GET/PUT /api/monitoring/settings` | session | `monitoring.logging.settings` and/or `.retention` | Logging settings |
+| `POST /api/monitoring/erase` | session | `monitoring.logging.retention` | Delete or anonymise logs (`kinds`, `mode`, `playerUuid`, `before`) |
+| `GET /api/appearance` · `GET /api/appearance/assets/:kind` | public | – | Branding for the login page and dashboard |
+| `PUT /api/appearance` · `PUT/DELETE /api/appearance/assets/:kind` | session | `dashboard.manage` | Change branding; images are sent as the raw request body |
+| `GET/PUT/DELETE /api/dashboard/layout` · `PUT /api/dashboard/layout/default` | session | own layout · `dashboard.manage` | Dashboard widgets |
+| `POST /api/plugin/v1/logs` | request signature | – | Chat and command log entries |
 | `POST /api/plugin/v1/register` | registration token | – | Plugin exchanges a token for a credential |
 | `GET /api/plugin/v1/ping` · `POST …/heartbeat` · `…/events` · `…/sync` · `…/shutdown` | request signature | – | Plugin API ([protocol](../architecture/plugin-protocol.md)) |
 | `POST /api/plugin/v1/anticheat/reports` | request signature | – | AntiCheat report |

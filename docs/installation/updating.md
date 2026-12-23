@@ -60,6 +60,14 @@ Download `Nexora-Velocity-<version>.jar` and `Nexora-Paper-<version>.jar` of the
 
 Whether you update in place, extract a newer release package into a new folder, or move to Portainer or Arcane: **keep your existing secret values** (copy the old `.env`). Do not run `generate-secrets.sh` again – MySQL keeps the passwords of its first start in the data volume, and new passwords make the backend fail with `P1000 Authentication failed` (since 1.0.3 the script refuses when it finds an existing database volume). If it already happened, follow [Database password mismatch](README.md#database-password-mismatch-p1000) – no data is lost.
 
+## Upgrading from 1.5.x to 1.6.0
+
+1.6.0 adds chat and command logging and dashboard customization. The migration only adds tables; existing data is kept.
+
+- Update the backend, dashboard and all Minecraft plugins together. Older plugins keep working but record no chat or commands.
+- **Nothing is recorded until you turn it on** under Settings → Monitoring & Logging. Read [Before you turn it on](../architecture/activity-logging.md#before-you-turn-it-on) first.
+- Only the Owner has the new `monitoring.*` permissions. Grant them to other roles as needed.
+
 ## Upgrading from 1.2.x to 1.3.0
 
 1.3.0 adds punishment reason presets, the network-wide command mode, the optional LuckPerms integration with account linking, and the Nexora branding. The migrations only add tables and columns; punishments, evidence, players and statistics are kept.

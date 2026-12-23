@@ -35,10 +35,13 @@ A fixed test vector is asserted on both sides (`apps/backend/test/plugin.spec.ts
 | `POST /events` | Velocity | Ordered batch (≤ 500) of `player.join` (optional `brand` when the client reported it before login completed), `player.switch`, `player.brand`, `player.client` (client confirmed by a client's server API: `client`, `source: "INTEGRATION"`), `player.leave` |
 | `POST /sync` | Velocity | Complete list of connected sessions (with the client brand when known); backend closes missing and opens unknown sessions |
 | `POST /shutdown` | both | Marks the server offline; Velocity's open sessions are closed. Dynamic instances end as `STOPPED` |
+| `POST /logs` | both | Chat and command log entries: `{ chat: [], commands: [] }`, up to 200 entries each, every entry with a unique `id` (UUID) and `at`. Response `{ stored, rejected }`; entries that are already stored or not covered by the current settings are ignored |
 | `POST /instances/register` | dynamic instances | Registration with an enrollment key (see above) |
 | `POST /instances/stopping` | dynamic instances | Graceful shutdown has begun (lifecycle `STOPPING`); `/shutdown` follows after pending data was delivered |
 
 Inventory snapshot items may carry `nameSegments` / `loreSegments` (formatting of the custom name and lore), and revisions deliver edited names and lore the same way; see [inventory.md](inventory.md#colours-and-formatting-in-names-and-lore).
+
+Heartbeat responses carry `logging`, the chat and command logging policy for this server (what to record, maximum length, redaction rules); heartbeats report `logQueue` (`pending`, `capacity`, `dropped`). See [chat and command logging](activity-logging.md).
 
 Heartbeats additionally carry `software` (server brand), `softwareVersion` and `regionThreading`. For servers in a group the heartbeat response contains `instance` – the group policy (`group`, `inventoryPolicy`, `statistics`, `heartbeatIntervalSeconds`, `debug`) – which the plugin applies at runtime. Requests with an expired instance credential get `401 EXPIRED`, requests of an ended instance `401 INSTANCE_ENDED`; the plugin then registers again.
 

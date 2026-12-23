@@ -13,3 +13,5 @@
 5. The dashboard keeps one `EventSource` per tab (`RealtimeProvider`). `useLiveRefresh()` debounces events and keeps a slow polling fallback.
 
 `Cache-Control: no-cache, no-transform` and `X-Accel-Buffering: no` keep proxies and compression from buffering the stream.
+
+`chat.logged` is only sent to users with `monitoring.chat.live`, at most once per stored batch and without any message content. `appearance.updated` goes to every signed-in user.

@@ -44,12 +44,15 @@ The generated [permission matrix](permission-matrix.md) lists what every route r
 - Prisma uses parameterised queries; the only raw SQL uses tagged templates.
 - Error responses never contain stack traces or SQL.
 - Translation catalogues are rendered as text and validated to contain no markup, `javascript:` URLs or event-handler attributes.
+- Chat messages, commands and branding texts are rendered as text. CSV exports neutralise cells that a spreadsheet would run as a formula.
+- Branding images are identified by content (PNG, WebP, GIF, JPEG, ICO; no SVG), limited in size and served with their detected type. Only `#RRGGBB` colours reach CSS; custom HTML, CSS and scripts are not supported ([appearance](appearance.md)).
 
 ## Personal data
 
 - IP addresses and approximate locations are only returned to users with `players.view.ip` / `players.view.location`; the other connection fields need `players.view`.
 - IP addresses are removed after the configurable retention period (default 180 days), see [Player profiles](player-profiles.md#privacy-and-retention).
 - Skins are fetched by the backend from an allow-listed host only, so dashboard users' browsers never contact third parties.
+- Chat and command logging is off by default, has its own permissions and audits access and exports. Sensitive command arguments are removed in the plugin and again in the backend before storage ([chat and command logging](activity-logging.md)).
 
 ## Secrets
 

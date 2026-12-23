@@ -20,6 +20,8 @@ Every dashboard change is audit-logged (`settings.*`, `i18n.*`, `anticheat.*`, `
 | Moderation | `settings.manage` | Punishment templates (type, reason, duration) |
 | Languages | `translations.manage` | Enable/disable, default language, add languages, import/export catalogues |
 | Privacy | `settings.manage` | IP address retention |
+| Appearance & Branding | `dashboard.manage` | Names, logos, colours, sidebar, login page ([appearance](appearance.md)) |
+| Monitoring & Logging | `monitoring.logging.settings` / `.retention` | Chat and command logging, retention, deletion ([chat and command logging](activity-logging.md)) |
 
 AntiCheat rules (thresholds, durations, cooldowns, evidence) are configured on the AntiCheat page, roles and permissions under User Management.
 
