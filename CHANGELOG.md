@@ -20,6 +20,9 @@ Chat and command logging, player activity history and dashboard customization.
 ### Changed
 - The navigation is grouped, and the sidebar can be collapsed. Success and online indicators keep their green independently of the accent colour.
 
+### Security
+- `mysql2` (used only by the Prisma command line for migrations) updated to 3.25.0 because of GHSA-f763-mv98-7rv9 (high). Nexora's own queries use a different driver.
+
 ### Upgrade notes
 - Update the backend, dashboard and plugins together. The migration `20261223000000_activity_logging_and_branding` only adds tables.
 - Operators may have to inform their players and need a legal basis before turning logging on.
