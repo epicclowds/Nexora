@@ -1146,6 +1146,134 @@ describe.skipIf(!enabled)('backend e2e (MySQL + Redis)', () => {
     expect((await call('GET', `/api/players/${jeb.uuid}/statistics?range=all`)).body.values['mnm:blocks_mined']).toBe(12);
   });
 
+  it('logs chat and commands centrally with redaction, filters, live view, export, erasure and retention', async () => {
+    const { MonitoringService } = await import('../src/monitoring/monitoring.service.js');
+    const monitoring = app.get(MonitoringService);
+    const prisma = app.get(PrismaService);
+    // Own servers: earlier tests rotate and disable the first ones.
+    const connect = async (type: string, name: string) => {
+      const token = await call('POST', '/api/servers/registration-tokens', { type, name });
+      const res = await call('POST', '/api/plugin/v1/register', { token: token.body.token, pluginVersion: '1.6.0' }, { 'x-mnm-csrf': '' });
+      expect(res.status).toBe(201);
+      return { keyId: res.body.keyId as string, secret: res.body.secret as string };
+    };
+    const survival = await connect('PAPER', 'log-survival');
+    const lobby = await connect('PAPER', 'log-lobby');
+    const logProxy = await connect('VELOCITY', 'log-proxy');
+    const heartbeat = (creds: typeof survival) => signed(creds, 'POST', '/api/plugin/v1/heartbeat', { pluginVersion: '1.6.0', minecraftVersion: '26.3', onlinePlayers: 0, logQueue: { pending: 3, capacity: 5000, dropped: 1 } });
+    const chat = (message: string, over: object = {}) => ({ id: randomUUID(), at: Date.now(), uuid: steve.uuid, username: 'Steve', message, status: 'PROCESSED', ...over });
+    const command = (name: string, args?: string, over: object = {}) => ({ id: randomUUID(), at: Date.now(), uuid: steve.uuid, executor: 'Steve', executorType: 'PLAYER', command: name, ...(args ? { arguments: args } : {}), status: 'UNKNOWN', ...over });
+
+    // Off by default: the policy says so and nothing is stored, even if a plugin sends entries.
+    expect((await heartbeat(survival)).body.logging).toMatchObject({ chat: { enabled: false }, commands: { enabled: false } });
+    expect((await signed(survival, 'POST', '/api/plugin/v1/logs', { chat: [chat('too early')], commands: [command('spawn')] })).body).toEqual({ stored: 0, rejected: 0 });
+    expect((await call('GET', '/api/monitoring/chat/live')).status).toBe(403);
+
+    const settings = (await call('GET', '/api/monitoring/settings')).body;
+    expect((await call('PUT', '/api/monitoring/settings', { ...settings, chat: { ...settings.chat, retentionDays: 0 } })).status).toBe(400);
+    const enabledSettings = { chat: { ...settings.chat, enabled: true, liveEnabled: true, recordCancelled: true }, commands: { ...settings.commands, enabled: true } };
+    expect((await call('PUT', '/api/monitoring/settings', enabledSettings)).status).toBe(200);
+    // Reaches the plugins with the next heartbeat, no restart.
+    expect((await heartbeat(survival)).body.logging).toMatchObject({ chat: { enabled: true, recordCancelled: true, maxLength: 256 }, commands: { enabled: true } });
+
+    // Two servers, one log; a retried batch is not stored twice.
+    const batch = { chat: [chat('Hello everyone!'), chat('100% legit'), chat('final text', { original: 'raw text' }), chat('blocked', { status: 'CANCELLED' }), chat('<img src=x onerror=alert(1)> 🎉')], commands: [command('spawn')] };
+    expect((await signed(survival, 'POST', '/api/plugin/v1/logs', batch)).body).toEqual({ stored: 6, rejected: 0 });
+    expect((await signed(survival, 'POST', '/api/plugin/v1/logs', batch)).body).toEqual({ stored: 0, rejected: 0 });
+    await signed(lobby, 'POST', '/api/plugin/v1/logs', { chat: [chat('Welcome!', { uuid: '61699b2e-d327-4a01-9f1e-0ea8c3f06bc6', username: 'Alex' })] });
+    const secret = 'hunter2-top-secret';
+    const sent = await signed(logProxy, 'POST', '/api/plugin/v1/logs', {
+      chat: [chat('proxies do not report chat')],
+      commands: [command('login', secret), command('authme:register', `${secret} ${secret}`), command('nexora', `link ${secret}`), command('customthing', secret), command('ban', 'ExamplePlayer 1', { status: 'HANDLED' }), command('stop', undefined, { uuid: undefined, executor: 'CONSOLE', executorType: 'CONSOLE' })],
+    });
+    expect(sent.body).toEqual({ stored: 6, rejected: 0 });
+    // Unsigned requests are refused.
+    expect((await call('POST', '/api/plugin/v1/logs', batch)).status).toBe(401);
+
+    // Chat: search, filters, literal wildcards, pagination.
+    const texts = async (query: string) => (await call('GET', `/api/monitoring/chat?${query}`)).body.items.map((i: { message: string }) => i.message);
+    expect(await texts('')).toHaveLength(6);
+    expect(await texts('server=log-lobby')).toEqual(['Welcome!']);
+    expect(await texts('player=Ale')).toEqual(['Welcome!']);
+    expect(await texts('player=61699b2ed3274a019f1e0ea8c3f06bc6')).toEqual(['Welcome!']);
+    expect(await texts('q=100%25')).toEqual(['100% legit']);
+    expect(await texts('q=raw')).toEqual(['final text']);
+    expect(await texts('status=CANCELLED')).toEqual(['blocked']);
+    expect(await texts('group=ungrouped')).toHaveLength(6);
+    expect(await texts(`from=${encodeURIComponent(new Date(Date.now() + 60_000).toISOString())}`)).toEqual([]);
+    const page1 = (await call('GET', '/api/monitoring/chat?limit=4')).body;
+    const page2 = (await call('GET', `/api/monitoring/chat?limit=4&cursor=${page1.nextCursor}`)).body;
+    expect(new Set([...page1.items, ...page2.items].map((i: { id: string }) => i.id)).size).toBe(6);
+    expect(page2.nextCursor).toBeNull();
+    expect((await call('GET', '/api/monitoring/chat/live')).body.items).toHaveLength(6);
+
+    // Commands: secrets are nowhere – not in lists, details, exports or the database.
+    const commands = (await call('GET', '/api/monitoring/commands?source=PROXY')).body.items as { id: string; command: string; arguments: string | null }[];
+    expect(Object.fromEntries(commands.map((c) => [c.command, c.arguments]))).toEqual({ login: '[REDACTED]', 'authme:register': '[REDACTED]', nexora: 'link [REDACTED]', customthing: '[REDACTED]', ban: 'ExamplePlayer 1', stop: null });
+    const login = await call('GET', `/api/monitoring/commands/${commands.find((c) => c.command === 'login')!.id}`);
+    expect(login.body).toMatchObject({ command: 'login', arguments: '[REDACTED]', redacted: true, source: 'PROXY', server: 'log-proxy', relatedPunishment: null });
+    expect(JSON.stringify([commands, login.body, await prisma.commandLog.findMany({ select: { arguments: true } })])).not.toContain(secret);
+    expect((await call('GET', '/api/monitoring/commands?command=/ban&executorType=PLAYER')).body.items).toHaveLength(1);
+    expect((await call('GET', '/api/monitoring/commands?executorType=CONSOLE')).body.items).toHaveLength(1);
+
+    // Exports (CSV and valid JSON) and the access audit.
+    const download = async (path: string) => (await fetch(`${base}${path}`, { headers: { cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') } })).text();
+    const csv = await download('/api/monitoring/commands/export?format=csv');
+    expect(csv).toContain('ExamplePlayer 1');
+    expect(csv).not.toContain(secret);
+    expect(JSON.parse(await download('/api/monitoring/chat/export?format=json'))).toHaveLength(6);
+    expect(JSON.parse(await download('/api/monitoring/chat/export?format=json&q=nothing-matches'))).toEqual([]);
+    const actions = (await prisma.auditLog.findMany({ where: { action: { startsWith: 'monitoring.' } }, select: { action: true } })).map((a) => a.action);
+    for (const action of ['monitoring.settings_updated', 'monitoring.chat_viewed', 'monitoring.chat_live_viewed', 'monitoring.commands_viewed', 'monitoring.chat_exported', 'monitoring.commands_exported']) expect(actions).toContain(action);
+
+    // Queue pressure is visible to administrators.
+    const status = (await call('GET', '/api/monitoring/status')).body as { name: string; chat: boolean; queue: unknown }[];
+    expect(status.find((s) => s.name === 'log-survival')).toMatchObject({ chat: true, commands: true, queue: { pending: 3, capacity: 5000, dropped: 1 } });
+
+    // Dynamic instances keep their names in the log; anonymisation and deletion per player.
+    expect((await call('POST', '/api/monitoring/erase', { kinds: ['chat'], mode: 'ANONYMIZE', playerUuid: '61699b2e-d327-4a01-9f1e-0ea8c3f06bc6' })).body).toEqual({ chat: 1, commands: 0 });
+    expect((await call('GET', '/api/monitoring/chat?server=log-lobby')).body.items[0]).toMatchObject({ message: 'Welcome!', username: null, playerUuid: null });
+    // Retention removes expired entries only.
+    await prisma.chatLog.updateMany({ where: { message: 'Hello everyone!' }, data: { at: new Date(Date.now() - 31 * 86_400_000) } });
+    expect(await monitoring.cleanup()).toEqual({ chat: 1, commands: 0 });
+    expect((await call('POST', '/api/monitoring/erase', { kinds: ['chat', 'commands'], mode: 'DELETE', playerUuid: steve.uuid })).body).toEqual({ chat: 4, commands: 6 });
+    expect((await call('PUT', '/api/monitoring/settings', settings)).status).toBe(200);
+  });
+
+  it('customises branding, colours, images and dashboard layouts', async () => {
+    const anonymous = async () => (await fetch(`${base}/api/appearance`)).json();
+    const initial = await anonymous();
+    expect(initial).toMatchObject({ branding: { appName: '' }, colors: { primary: null }, network: { name: 'E2E Network' }, assets: {} });
+    const { network, assets: _assets, ...settings } = initial;
+    const next = { ...settings, branding: { ...settings.branding, appName: 'My Network' }, colors: { ...settings.colors, primary: '#6366f1' } };
+    expect((await call('PUT', '/api/appearance', { settings: next, network: { name: network.name, description: 'Best network' } })).status).toBe(200);
+    expect(await anonymous()).toMatchObject({ branding: { appName: 'My Network' }, colors: { primary: '#6366F1' }, network: { name: 'E2E Network', description: 'Best network' } });
+    expect((await call('PUT', '/api/appearance', { settings: { ...next, colors: { ...next.colors, primary: 'red;}' } } })).status).toBe(400);
+
+    const upload = (kind: string, body: Buffer, type = 'image/png') =>
+      fetch(`${base}/api/appearance/assets/${kind}`, { method: 'PUT', headers: { 'content-type': type, 'x-mnm-csrf': '1', cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') }, body: new Uint8Array(body) });
+    const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), randomBytes(200_000)]);
+    expect((await upload('logo', png)).status).toBe(200);
+    const url = (await anonymous()).assets.logo as string;
+    const image = await fetch(`${base}${url}`);
+    expect(image.headers.get('content-type')).toBe('image/png');
+    expect(Buffer.from(await image.arrayBuffer()).equals(png)).toBe(true);
+    expect((await upload('logo', Buffer.from('<svg onload="alert(1)"/>'), 'image/svg+xml')).status).toBe(400);
+    expect((await upload('favicon', Buffer.concat([png, png])).catch(() => ({ status: 413 }))).status).toBe(413);
+    expect((await upload('unknown', png.subarray(0, 8))).status).toBe(404);
+    expect((await call('DELETE', '/api/appearance/assets/logo')).body.assets).toEqual({});
+
+    // Personal layout on top of the network default.
+    const layout = (await call('GET', '/api/dashboard/layout')).body;
+    expect(layout.personal).toBe(false);
+    const compact = { density: 'COMPACT', widgets: [...layout.layout.widgets].reverse() };
+    expect((await call('PUT', '/api/dashboard/layout', compact)).body).toMatchObject({ personal: true, layout: compact });
+    expect((await call('PUT', '/api/dashboard/layout/default', { ...layout.layout, density: 'COMPACT' })).status).toBe(200);
+    expect((await call('DELETE', '/api/dashboard/layout')).body).toMatchObject({ personal: false, layout: { density: 'COMPACT', widgets: layout.layout.widgets } });
+    await call('PUT', '/api/dashboard/layout/default', layout.networkDefault);
+    await call('PUT', '/api/appearance', { settings });
+  });
+
   it('enrols TOTP two-factor authentication and requires it at login', async () => {
     expect((await call('GET', '/api/auth/me/2fa')).body).toEqual({ enabled: false, recoveryCodesRemaining: 0 });
     expect((await call('POST', '/api/auth/me/2fa/setup', { password: 'wrong-password' })).body.code).toBe('INVALID_PASSWORD');
@@ -1235,6 +1363,21 @@ describe.skipIf(!enabled)('backend e2e (MySQL + Redis)', () => {
       ['POST', '/api/updates/notification/dismiss', { version: '9.9.9' }],
       ['POST', '/api/updates/check'],
       ['PUT', '/api/updates/settings', {}],
+      ['GET', '/api/monitoring/chat'],
+      ['GET', '/api/monitoring/chat/live'],
+      ['GET', '/api/monitoring/chat/export'],
+      ['GET', '/api/monitoring/commands'],
+      ['GET', '/api/monitoring/commands/1'],
+      ['GET', '/api/monitoring/commands/export'],
+      ['GET', '/api/monitoring/filters'],
+      ['GET', '/api/monitoring/status'],
+      ['GET', '/api/monitoring/settings'],
+      ['PUT', '/api/monitoring/settings', {}],
+      ['POST', '/api/monitoring/erase', { kinds: ['chat'], mode: 'DELETE' }],
+      ['PUT', '/api/appearance', { settings: {} }],
+      ['PUT', '/api/appearance/assets/logo', {}],
+      ['DELETE', '/api/appearance/assets/logo'],
+      ['PUT', '/api/dashboard/layout/default', { widgets: [] }],
     ];
     for (const [method, path, body] of forbidden) {
       expect((await call(method, path, body)).status, `${method} ${path}`).toBe(403);

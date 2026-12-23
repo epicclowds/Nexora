@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { AntiCheatModule } from './anticheat/anticheat.module';
+import { AppearanceModule } from './appearance/appearance.module';
 import { AuditModule } from './audit/audit.module';
 import { AuthModule } from './auth/auth.module';
 import { CloudModule } from './cloud/cloud.module';
@@ -13,6 +14,7 @@ import { HealthModule } from './health/health.module';
 import { I18nModule } from './i18n/i18n.module';
 import { InventoryModule } from './inventory/inventory.module';
 import { MaintenanceModule } from './maintenance/maintenance.module';
+import { MonitoringModule } from './monitoring/monitoring.module';
 import { PlayersModule } from './players/players.module';
 import { PluginApiModule } from './plugin-api/plugin-api.module';
 import { LuckPermsModule } from './luckperms/luckperms.module';
@@ -64,6 +66,8 @@ import { UsersModule } from './users/users.module';
     UpdatesModule,
     PresetsModule,
     LuckPermsModule,
+    MonitoringModule,
+    AppearanceModule,
   ],
   providers: [
     // Order matters: rate limiting → authentication/CSRF → authorization.

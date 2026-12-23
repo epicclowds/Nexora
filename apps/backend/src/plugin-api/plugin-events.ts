@@ -100,6 +100,8 @@ export const heartbeatSchema = z.object({
   softwareVersion: z.string().max(128).optional(),
   /** Folia-style regionised multithreading – TPS/MSPT are then not reported as one server-wide value. */
   regionThreading: z.boolean().optional(),
+  /** Chat/command log queue of the plugin (1.6+). */
+  logQueue: z.object({ pending: z.number().int().min(0), capacity: z.number().int().min(0), dropped: z.number().int().min(0) }).optional(),
   /** Paper only: per-player state that is only known on the backend server. */
   players: z
     .array(z.object({ uuid: uuidSchema, gamemode: z.enum(['SURVIVAL', 'CREATIVE', 'ADVENTURE', 'SPECTATOR']) }))

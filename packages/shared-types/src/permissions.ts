@@ -56,6 +56,16 @@ export const PERMISSIONS = {
   /** LuckPerms integration, role mappings and account-linking settings (Owner by default). */
   INTEGRATIONS_MANAGE: 'integrations.manage',
 
+  MONITORING_CHAT_VIEW: 'monitoring.chat.view',
+  MONITORING_CHAT_LIVE: 'monitoring.chat.live',
+  MONITORING_CHAT_EXPORT: 'monitoring.chat.export',
+  MONITORING_COMMANDS_VIEW: 'monitoring.commands.view',
+  MONITORING_COMMANDS_EXPORT: 'monitoring.commands.export',
+  /** What is logged where (Owner by default). */
+  MONITORING_LOGGING_SETTINGS: 'monitoring.logging.settings',
+  /** Retention periods, deletion and anonymisation of logs (Owner by default). */
+  MONITORING_LOGGING_RETENTION: 'monitoring.logging.retention',
+
   // Canonical moderation permissions – the same keys are checked in Minecraft (LuckPerms) and the dashboard.
   NEXORA_PUNISHMENT_ALL: 'nexora.punishment.*',
   NEXORA_PUNISHMENT_BAN_ALL: 'nexora.punishment.ban.*',

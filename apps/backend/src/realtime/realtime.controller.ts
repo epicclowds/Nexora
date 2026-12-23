@@ -37,7 +37,8 @@ export class RealtimeController {
 
     let permissions = user.permissions;
     const send = (event: RealtimeEvent) => {
-      if (hasPermission(permissions, EVENT_PERMISSION[event.type])) {
+      const required = EVENT_PERMISSION[event.type];
+      if (required === null || hasPermission(permissions, required)) {
         res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
       }
     };

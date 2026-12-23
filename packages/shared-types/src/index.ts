@@ -9,3 +9,6 @@ export * from './clients';
 export * from './rank-display';
 export * from './cloud';
 export * from './item-text';
+export * from './command-privacy';
+export * from './monitoring';
+export * from './appearance';

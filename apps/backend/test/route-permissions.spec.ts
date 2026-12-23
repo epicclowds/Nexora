@@ -37,12 +37,19 @@ const SESSION_ONLY_ALLOWLIST = new Set([
   'GET /api/events',
   // Rank icons appear wherever ranks do (own link card, profiles, user lists): inert images only.
   'GET /api/rank-icons/:id',
+  // The caller's own dashboard layout.
+  'GET /api/dashboard/layout',
+  'PUT /api/dashboard/layout',
+  'DELETE /api/dashboard/layout',
 ]);
 
 /** Session routes whose permission depends on the request and is checked inside the handler. */
 const IN_HANDLER: Record<string, string> = {
   'POST /api/punishments': 'per punishment type, checked in handler (e.g. `punishments.ban`)',
   'POST /api/punishments/:id/revoke': 'per punishment type, checked in handler (e.g. `punishments.unban`)',
+  'GET /api/monitoring/filters': 'any of `monitoring.chat.view`, `monitoring.chat.live`, `monitoring.commands.view`, `monitoring.logging.settings`',
+  'GET /api/monitoring/settings': '`monitoring.logging.settings` or `monitoring.logging.retention`',
+  'PUT /api/monitoring/settings': '`monitoring.logging.settings` (retention periods: `monitoring.logging.retention`)',
 };
 
 /** Routes reachable without a session or signature. */
@@ -62,6 +69,9 @@ const PUBLIC_ALLOWLIST = new Set([
   // Staff self-registration: needs a single-use code from /nexora link, rate-limited, off by default.
   'GET /api/auth/registration',
   'POST /api/auth/register-linked',
+  // The login page shows the network's branding: names, colours and inert images only.
+  'GET /api/appearance',
+  'GET /api/appearance/assets/:kind',
 ]);
 
 /** Registration endpoints authenticate with a token or an enrollment key instead of a plugin credential. */

@@ -14,10 +14,14 @@ export type RealtimeEvent =
   | { type: 'anticheat.event'; uuid: string }
   | { type: 'inventory.changed'; uuid: string }
   /** Rank display settings changed (no payload). */
-  | { type: 'ranks.updated' };
+  | { type: 'ranks.updated' }
+  /** New chat log entries (no payload: the live view fetches them with its own permission). */
+  | { type: 'chat.logged' }
+  /** Branding or colours changed (no payload). */
+  | { type: 'appearance.updated' };
 
-/** Permission needed to receive each event type. */
-export const EVENT_PERMISSION: Record<RealtimeEvent['type'], string> = {
+/** Permission needed to receive each event type (null = every signed-in user). */
+export const EVENT_PERMISSION: Record<RealtimeEvent['type'], string | null> = {
   'server.updated': PERMISSIONS.SERVERS_VIEW,
   'server.removed': PERMISSIONS.SERVERS_VIEW,
   'player.online': PERMISSIONS.PLAYERS_VIEW,
@@ -27,6 +31,8 @@ export const EVENT_PERMISSION: Record<RealtimeEvent['type'], string> = {
   'anticheat.event': PERMISSIONS.ANTICHEAT_VIEW,
   'inventory.changed': PERMISSIONS.PLAYERS_VIEW_INVENTORY,
   'ranks.updated': PERMISSIONS.PLAYERS_VIEW,
+  'chat.logged': PERMISSIONS.MONITORING_CHAT_LIVE,
+  'appearance.updated': null,
 };
 
 const CHANNEL = 'mnm:realtime';

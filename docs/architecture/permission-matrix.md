@@ -6,7 +6,7 @@ Every backend route and what it requires. Permissions are checked on the server 
 "session" = any signed-in dashboard user; "plugin signature" = HMAC-signed request from a registered Minecraft server.
 The `owner` role holds every permission (`*`).
 
-Routes: 162 · public: 13 · plugin: 21 · session only: 17 · checked in handler: 2 · permission-protected: 109
+Routes: 183 · public: 15 · plugin: 22 · session only: 20 · checked in handler: 5 · permission-protected: 121
 
 | Method | Path | Requires |
 | --- | --- | --- |
@@ -17,6 +17,11 @@ Routes: 162 · public: 13 · plugin: 21 · session only: 17 · checked in handle
 | GET | `/api/anticheat/settings` | `anticheat.view` |
 | PUT | `/api/anticheat/settings` | `anticheat.manage` |
 | GET | `/api/anticheat/summary` | `anticheat.view` |
+| GET | `/api/appearance` | public |
+| PUT | `/api/appearance` | `dashboard.manage` |
+| DELETE | `/api/appearance/assets/:kind` | `dashboard.manage` |
+| GET | `/api/appearance/assets/:kind` | public |
+| PUT | `/api/appearance/assets/:kind` | `dashboard.manage` |
 | GET | `/api/audit-logs` | `audit.view` |
 | POST | `/api/auth/login` | public |
 | POST | `/api/auth/login/2fa` | public |
@@ -43,6 +48,10 @@ Routes: 162 · public: 13 · plugin: 21 · session only: 17 · checked in handle
 | GET | `/api/cloud/instances/:id/events` | `servers.view` |
 | POST | `/api/cloud/instances/:id/revoke` | `servers.manage` |
 | PATCH | `/api/cloud/servers/:id/group` | `servers.manage` |
+| DELETE | `/api/dashboard/layout` | session |
+| GET | `/api/dashboard/layout` | session |
+| PUT | `/api/dashboard/layout` | session |
+| PUT | `/api/dashboard/layout/default` | `dashboard.manage` |
 | GET | `/api/dashboard/summary` | session |
 | GET | `/api/events` | session |
 | GET | `/api/health/live` | public |
@@ -75,6 +84,17 @@ Routes: 162 · public: 13 · plugin: 21 · session only: 17 · checked in handle
 | POST | `/api/moderation/presets/:id/duplicate` | `punishments.presets.manage` |
 | GET | `/api/moderation/presets/catalog` | `users.view` |
 | GET | `/api/moderation/presets/usable` | `punishments.history` |
+| GET | `/api/monitoring/chat` | `monitoring.chat.view` |
+| GET | `/api/monitoring/chat/export` | `monitoring.chat.view` + `monitoring.chat.export` |
+| GET | `/api/monitoring/chat/live` | `monitoring.chat.live` |
+| GET | `/api/monitoring/commands` | `monitoring.commands.view` |
+| GET | `/api/monitoring/commands/:id` | `monitoring.commands.view` |
+| GET | `/api/monitoring/commands/export` | `monitoring.commands.view` + `monitoring.commands.export` |
+| POST | `/api/monitoring/erase` | `monitoring.logging.retention` |
+| GET | `/api/monitoring/filters` | any of `monitoring.chat.view`, `monitoring.chat.live`, `monitoring.commands.view`, `monitoring.logging.settings` |
+| GET | `/api/monitoring/settings` | `monitoring.logging.settings` or `monitoring.logging.retention` |
+| PUT | `/api/monitoring/settings` | `monitoring.logging.settings` (retention periods: `monitoring.logging.retention`) |
+| GET | `/api/monitoring/status` | `monitoring.logging.settings` |
 | GET | `/api/permissions` | `users.view` |
 | GET | `/api/players` | `players.view` |
 | GET | `/api/players/:uuid` | `players.view` |
@@ -104,6 +124,7 @@ Routes: 162 · public: 13 · plugin: 21 · session only: 17 · checked in handle
 | GET | `/api/plugin/v1/inventories/pending` | plugin signature |
 | POST | `/api/plugin/v1/inventories/revisions/:id/result` | plugin signature |
 | POST | `/api/plugin/v1/link-codes` | plugin signature |
+| POST | `/api/plugin/v1/logs` | plugin signature |
 | POST | `/api/plugin/v1/luckperms/sync` | plugin signature |
 | GET | `/api/plugin/v1/moderation` | plugin signature |
 | GET | `/api/plugin/v1/ping` | plugin signature |

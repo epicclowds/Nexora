@@ -3,6 +3,7 @@ import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RedisService } from '../redis/redis.service';
 import { SettingsService } from '../settings/settings.service';
+import { MonitoringService } from '../monitoring/monitoring.service';
 import { CloudService } from '../cloud/cloud.service';
 
 const INTERVAL_MS = 60 * 60_000;
@@ -13,6 +14,7 @@ const EXPIRED_SESSION_GRACE_DAYS = 30;
  * - removes IP addresses older than the configured retention period from
  *   connection records and the audit log (approximate country/ASN are kept),
  * - deletes dashboard sessions that expired more than 30 days ago.
+ * - deletes chat and command logs older than their retention period.
  * Blacklist entries keep their IP because enforcement depends on it.
  */
 @Injectable()
@@ -25,6 +27,7 @@ export class MaintenanceService implements OnApplicationBootstrap, OnApplication
     private readonly redis: RedisService,
     private readonly settings: SettingsService,
     private readonly cloud: CloudService,
+    private readonly monitoring: MonitoringService,
   ) {}
 
   onApplicationBootstrap(): void {
@@ -61,6 +64,8 @@ export class MaintenanceService implements OnApplicationBootstrap, OnApplication
       this.logger.log(`Retention: anonymised ${connections} connection(s) and ${auditLogs} audit entr(y/ies), removed ${sessions} expired session(s), purged ${evidence} removed evidence entr(y/ies)`);
     }
     if (cloud.events || cloud.instances) this.logger.log(`Retention: removed ${cloud.instances} ended cloud instance(s) and ${cloud.events} instance event(s)`);
+    const logs = await this.monitoring.cleanup(now);
+    if (logs.chat || logs.commands) this.logger.log(`Retention: removed ${logs.chat} chat and ${logs.commands} command log entr(y/ies)`);
     return { connections, auditLogs, sessions, evidence };
   }
 

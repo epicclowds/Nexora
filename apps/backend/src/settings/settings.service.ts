@@ -38,6 +38,9 @@ export const SETTING_KEYS = {
   PLUGINS: 'plugins.managed',
   MODERATION: 'moderation',
   CLIENT_DETECTION: 'clientDetection',
+  LOGGING: 'monitoring.logging',
+  APPEARANCE: 'appearance',
+  DASHBOARD_LAYOUT: 'dashboard.layout',
 } as const;
 
 const DEFAULT_NETWORK: NetworkSettings = networkSettingsSchema.parse({ name: 'Minecraft Network' });
