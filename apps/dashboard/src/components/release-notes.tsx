@@ -76,7 +76,7 @@ function inline(text: string): ReactNode {
     if (link) {
       const href = safeHref(link[2]);
       return href ? (
-        <a key={i} href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-primary hover:underline">
+        <a key={i} href={href} target="_blank" rel="noopener noreferrer nofollow" className="text-link hover:underline">
           {link[1]}
         </a>
       ) : (

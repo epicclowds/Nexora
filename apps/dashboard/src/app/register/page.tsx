@@ -65,7 +65,7 @@ export default function RegisterPage() {
             {enabled === false ? (
               <div className="grid gap-4">
                 <Alert>{t('register.disabled')}</Alert>
-                <Link href="/login" className="text-center text-sm text-primary hover:underline">
+                <Link href="/login" className="text-center text-sm text-link hover:underline">
                   {t('register.toLogin')}
                 </Link>
               </div>

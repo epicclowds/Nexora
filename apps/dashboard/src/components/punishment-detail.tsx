@@ -561,7 +561,7 @@ function EvidenceItem({ evidence: e, punishmentId, onChange }: { evidence: Evide
       </div>
       {href && (
         // External, untrusted link: no referrer, no opener, no automatic preview.
-        <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-sm break-all text-primary hover:underline">
+        <a href={href} target="_blank" rel="noopener noreferrer nofollow" className="inline-flex items-center gap-1 text-sm break-all text-link hover:underline">
           <ExternalLink aria-hidden className="size-3.5 shrink-0" />
           <span>
             <span className="font-medium">{new URL(href).hostname}</span>

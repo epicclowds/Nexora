@@ -1,6 +1,6 @@
 /** Thin client for the backend API, reached through the same-origin /api proxy. */
 
-import type { KnownClient } from '@mnm/shared-types';
+import type { AppearanceSettings, ArgumentPolicy, BrandingAssetKind, ChatLogStatus, CommandLogStatus, CommandSource, DashboardLayout, ExecutorType, KnownClient } from '@mnm/shared-types';
 import type { MinecraftRank } from './rank';
 
 export class ApiError extends Error {
@@ -27,13 +27,13 @@ async function refreshSession(): Promise<boolean> {
   return refreshing;
 }
 
-export async function api<T>(path: string, init: { method?: string; body?: unknown } = {}, retry = true): Promise<T> {
+export async function api<T>(path: string, init: { method?: string; body?: unknown; /** Sent as is (file uploads). */ file?: Blob } = {}, retry = true): Promise<T> {
   let res: Response;
   try {
     res = await fetch(`/api${path}`, {
       method: init.method ?? 'GET',
-      headers: { 'content-type': 'application/json', 'x-mnm-csrf': '1' },
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      headers: { 'content-type': init.file ? init.file.type || 'image/png' : 'application/json', 'x-mnm-csrf': '1' },
+      body: init.file ?? (init.body === undefined ? undefined : JSON.stringify(init.body)),
       credentials: 'same-origin',
       cache: 'no-store',
     });
@@ -555,4 +555,94 @@ export interface UsablePresets {
   durationOverride: boolean;
   permanentOverride: boolean;
   presets: PunishmentPreset[];
+}
+
+// ── Chat and command logs ───────────────────────────────────────
+
+export interface LogPage<T> {
+  items: T[];
+  nextCursor: string | null;
+}
+
+export interface ChatLogEntry {
+  id: string;
+  playerUuid: string | null;
+  username: string | null;
+  message: string;
+  originalMessage: string | null;
+  status: ChatLogStatus;
+  channel: string | null;
+  scope: 'GLOBAL' | 'LOCAL' | null;
+  source: string;
+  server: string;
+  group: string | null;
+  instanceId: string | null;
+  at: string;
+}
+
+export interface CommandLogEntry {
+  id: string;
+  executorUuid: string | null;
+  executorName: string | null;
+  executorType: ExecutorType;
+  command: string;
+  arguments: string | null;
+  redacted: boolean;
+  source: CommandSource;
+  status: CommandLogStatus;
+  server: string;
+  group: string | null;
+  instanceId: string | null;
+  at: string;
+  receivedAt: string;
+}
+
+export interface CommandLogDetail extends CommandLogEntry {
+  relatedPunishment: { id: string; type: PunishmentType; reason: string; target: { uuid: string; username: string } } | null;
+}
+
+export interface LogFilterOptions {
+  groups: { id: string; name: string }[];
+  servers: { name: string; type: 'VELOCITY' | 'PAPER' }[];
+  chat: { enabled: boolean; live: boolean; retentionDays: number };
+  commands: { enabled: boolean; retentionDays: number };
+}
+
+export interface LoggingSettings {
+  chat: { enabled: boolean; groupIds: string[] | null; recordCancelled: boolean; liveEnabled: boolean; maxMessageLength: number; retentionDays: number };
+  commands: {
+    enabled: boolean;
+    groupIds: string[] | null;
+    recordAllowed: boolean;
+    recordDenied: boolean;
+    argumentPolicy: ArgumentPolicy;
+    fullArgumentCommands: string[];
+    sensitiveCommands: string[];
+    excludedCommands: string[];
+    retentionDays: number;
+  };
+}
+
+export interface LogCollector {
+  id: string;
+  name: string;
+  type: 'VELOCITY' | 'PAPER';
+  group: string | null;
+  pluginVersion: string | null;
+  chat: boolean;
+  commands: boolean;
+  queue: { pending: number; capacity: number; dropped: number } | null;
+}
+
+// ── Appearance ──────────────────────────────────────────────────
+
+export interface Appearance extends AppearanceSettings {
+  network: { name: string; description: string } | null;
+  assets: Partial<Record<BrandingAssetKind, string>>;
+}
+
+export interface DashboardLayoutState {
+  layout: DashboardLayout;
+  networkDefault: DashboardLayout;
+  personal: boolean;
 }

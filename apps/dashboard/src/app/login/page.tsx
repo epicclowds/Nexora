@@ -1,12 +1,15 @@
 'use client';
 
+import { appearanceCss, NO_COLORS } from '@mnm/shared-types';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { type FormEvent, Suspense, useEffect, useState } from 'react';
+import { useAppearance, useBrand } from '@/components/appearance-provider';
 import { Logo } from '@/components/logo';
 import { LanguageSwitcher, ThemeToggle } from '@/components/preference-controls';
 import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Field, Input } from '@/components/ui/primitives';
 import { api, ApiError, errorKey, type SetupStatus } from '@/lib/api';
+import { cn } from '@/lib/utils';
 
 function LoginForm() {
   const t = useTranslations();
@@ -16,7 +19,8 @@ function LoginForm() {
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [networkName, setNetworkName] = useState<string | null>(null);
+  const { appearance } = useAppearance();
+  const brand = useBrand();
   const [challenge, setChallenge] = useState<string | null>(null);
   const [code, setCode] = useState('');
   const [registration, setRegistration] = useState(false);
@@ -31,7 +35,6 @@ function LoginForm() {
     api<SetupStatus>('/setup/status')
       .then((s) => {
         if (!s.initialized) router.replace('/setup');
-        else setNetworkName(s.networkName);
       })
       .catch(() => undefined);
   }, [router]);
@@ -71,9 +74,9 @@ function LoginForm() {
   return (
     <Card className="w-full max-w-sm">
       <CardHeader className="items-center text-center">
-        <Logo className="mb-2 size-12" />
-        <CardTitle className="text-xl">{networkName ?? t('common.appName')}</CardTitle>
-        <CardDescription>{t('auth.subtitle')}</CardDescription>
+        <Logo kind="login-logo" className="mb-2 size-12" />
+        <CardTitle className="text-xl">{appearance.login.welcomeTitle || (appearance.network?.name ?? brand.name)}</CardTitle>
+        <CardDescription>{appearance.login.description || t('auth.subtitle')}</CardDescription>
       </CardHeader>
       <CardContent>
         <form onSubmit={submit} className="grid gap-4" noValidate>
@@ -130,16 +133,28 @@ function LoginForm() {
 }
 
 export default function LoginPage() {
+  const { appearance } = useAppearance();
+  const { login, assets, branding } = appearance;
+  const image = login.background === 'IMAGE' ? assets['login-background'] : undefined;
+  const gradient = login.background === 'GRADIENT' && login.gradientFrom && login.gradientTo ? `linear-gradient(135deg, ${login.gradientFrom}, ${login.gradientTo})` : undefined;
+  const css = login.accent ? appearanceCss({ ...NO_COLORS, primary: login.accent }, 'login-theme') : '';
   return (
-    <div className="bg-blocks flex min-h-dvh flex-col">
+    <div
+      className={cn('login-theme flex min-h-dvh flex-col', image || gradient ? 'bg-cover bg-center' : 'bg-blocks')}
+      style={image ? { backgroundImage: `url("${image}")` } : gradient ? { backgroundImage: gradient } : undefined}
+    >
+      {css && <style>{css}</style>}
       <div className="flex justify-end gap-2 p-4">
         <LanguageSwitcher persist={false} />
-        <ThemeToggle persist={false} />
+        <div className="rounded-md bg-background">
+          <ThemeToggle persist={false} />
+        </div>
       </div>
-      <div className="flex flex-1 items-center justify-center p-4">
+      <div className="flex flex-1 flex-col items-center justify-center gap-4 p-4">
         <Suspense>
           <LoginForm />
         </Suspense>
+        {branding.footerText && <p className="max-w-sm rounded-md bg-background/85 px-3 py-1.5 text-center text-xs text-muted-foreground">{branding.footerText}</p>}
       </div>
     </div>
   );

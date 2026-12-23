@@ -62,7 +62,7 @@ export function UpdateNotifier() {
         <div role="status" className="hidden items-center gap-2 rounded-full border bg-card px-3 py-1 text-xs md:flex">
           <span>
             {t('updates.banner', { version: notification.latestVersion })}{' '}
-            <button type="button" className="font-medium text-primary hover:underline" onClick={() => setOpen(true)}>
+            <button type="button" className="font-medium text-link hover:underline" onClick={() => setOpen(true)}>
               {t('updates.details')}
             </button>
           </span>

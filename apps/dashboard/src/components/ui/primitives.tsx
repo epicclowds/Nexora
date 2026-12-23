@@ -86,7 +86,7 @@ export function Field({ label, hint, error, htmlFor, children }: { label: string
 const badgeVariants = cva('inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-xs font-medium', {
   variants: {
     variant: {
-      default: 'border-transparent bg-primary/15 text-primary',
+      default: 'border-transparent bg-success/15 text-success',
       muted: 'border-transparent bg-muted text-muted-foreground',
       danger: 'border-transparent bg-destructive/15 text-destructive',
       warning: 'border-transparent bg-gold/15 text-gold',
@@ -112,7 +112,7 @@ export function Alert({ className, variant = 'default', ...props }: HTMLAttribut
       className={cn(
         'rounded-lg border px-4 py-3 text-sm',
         variant === 'destructive' && 'border-destructive/40 bg-destructive/10 text-destructive',
-        variant === 'success' && 'border-primary/40 bg-primary/10 text-primary',
+        variant === 'success' && 'border-success/40 bg-success/10 text-success',
         className,
       )}
       {...props}
@@ -126,7 +126,7 @@ export function StatusDot({ state }: { state: 'up' | 'down' | 'pending' }) {
       aria-hidden
       className={cn(
         'inline-block size-2 rounded-full',
-        state === 'up' && 'bg-primary shadow-[0_0_8px_var(--primary)]',
+        state === 'up' && 'bg-success shadow-[0_0_8px_var(--success)]',
         state === 'down' && 'bg-destructive',
         state === 'pending' && 'bg-gold',
       )}

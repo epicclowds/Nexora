@@ -6,9 +6,11 @@ import { useTranslations } from 'next-intl';
 import { type FormEvent, Suspense, useEffect, useMemo, useState } from 'react';
 import { PageHeader } from '@/components/app-shell';
 import { useAuth } from '@/components/auth-provider';
+import { AppearanceSettings } from '@/components/appearance-settings';
 import { LanguagesManager } from '@/components/languages-manager';
 import { ClientDetectionSettings } from '@/components/client-detection-settings';
 import { CloudTemplates } from '@/components/cloud-templates';
+import { LoggingSettings } from '@/components/logging-settings';
 import { MinecraftIntegration } from '@/components/minecraft-integration';
 import { ModerationSettings } from '@/components/punishment-reasons';
 import { PluginSettingsEditor } from '@/components/plugin-settings-editor';
@@ -28,6 +30,8 @@ const SECTIONS = [
   { key: 'plugins', permission: PERMISSIONS.SETTINGS_MANAGE },
   { key: 'moderation', permission: [PERMISSIONS.SETTINGS_MANAGE, PERMISSIONS.PUNISHMENT_PRESETS_MANAGE] },
   { key: 'languages', permission: PERMISSIONS.TRANSLATIONS_MANAGE },
+  { key: 'appearance', permission: PERMISSIONS.DASHBOARD_MANAGE },
+  { key: 'monitoring', permission: [PERMISSIONS.MONITORING_LOGGING_SETTINGS, PERMISSIONS.MONITORING_LOGGING_RETENTION] },
   { key: 'privacy', permission: PERMISSIONS.SETTINGS_MANAGE },
   { key: 'integrations', permission: PERMISSIONS.INTEGRATIONS_MANAGE },
   { key: 'updates', permission: PERMISSIONS.UPDATES_VIEW },
@@ -90,6 +94,8 @@ function Settings() {
         {section === 'plugins' && <PluginSettingsEditor />}
         {section === 'moderation' && <ModerationSettings />}
         {section === 'languages' && <LanguagesManager />}
+        {section === 'appearance' && <AppearanceSettings />}
+        {section === 'monitoring' && <LoggingSettings />}
         {section === 'privacy' && <PrivacyCard />}
         {section === 'integrations' && <LuckPermsIntegration />}
         {section === 'updates' && <UpdatesPanel />}

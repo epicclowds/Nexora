@@ -30,7 +30,8 @@
     "down": "Unavailable",
     "previous": "Previous",
     "page": "Page {page} of {pages}",
-    "appSubtitle": "Minecraft Network Management"
+    "appSubtitle": "Minecraft Network Management",
+    "poweredBy": "Powered by {app}"
   },
   "nav": {
     "dashboard": "Dashboard",
@@ -43,7 +44,17 @@
     "auditLogs": "Audit Logs",
     "users": "User Management",
     "settings": "Settings",
-    "toggleSidebar": "Toggle navigation"
+    "toggleSidebar": "Toggle navigation",
+    "chatLogs": "Chat Logs",
+    "commandLogs": "Command Logs",
+    "collapse": "Collapse sidebar",
+    "expand": "Expand sidebar",
+    "groups": {
+      "players": "Players",
+      "moderation": "Moderation",
+      "monitoring": "Monitoring",
+      "administration": "Administration"
+    }
   },
   "theme": {
     "label": "Theme",
@@ -88,7 +99,44 @@
     "pluginVersion": "Plugin {version}",
     "lastHeartbeat": "Last heartbeat: {time}",
     "recentActivity": "Recent Activity",
-    "recentActivityEmpty": "No audit events recorded yet."
+    "recentActivityEmpty": "No audit events recorded yet.",
+    "customize": "Customize",
+    "customizeTitle": "Dashboard widgets",
+    "customizePersonal": "You are using your own layout.",
+    "customizeDefault": "You are using the network default. Saving creates your own layout.",
+    "density": "Spacing",
+    "densities": {
+      "SPACIOUS": "Spacious",
+      "COMPACT": "Compact"
+    },
+    "figures": "Figures",
+    "panels": "Panels",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "restoreLayout": "Restore default",
+    "saveDefault": "Save as network default",
+    "saveDefaultHint": "Applies to everyone without a personal layout",
+    "saveLayout": "Save my layout",
+    "layoutSaved": "Dashboard layout saved.",
+    "noWidgets": "All widgets are hidden. Use “Customize” to show some.",
+    "punishmentsEmpty": "No punishments yet.",
+    "performanceEmpty": "No server is reporting performance figures.",
+    "performance": "{tps} TPS · {mspt} ms/tick",
+    "widgets": {
+      "online-players": "Online players",
+      "total-players": "Registered players",
+      "new-players": "New players today",
+      "connections": "Connections today",
+      "player-record": "Player record",
+      "active-bans": "Active bans",
+      "active-mutes": "Active mutes",
+      "anticheat-today": "AntiCheat punishments today",
+      "servers": "Connected servers",
+      "recent-activity": "Recent activity",
+      "recent-punishments": "Recent punishments",
+      "anticheat-events": "AntiCheat events",
+      "network-performance": "Network performance"
+    }
   },
   "users": {
     "title": "User Management",
@@ -174,7 +222,9 @@
       "languages": "Languages",
       "privacy": "Privacy",
       "updates": "Updates",
-      "integrations": "Integrations"
+      "integrations": "Integrations",
+      "appearance": "Appearance & Branding",
+      "monitoring": "Monitoring & Logging"
     }
   },
   "setup": {
@@ -446,7 +496,9 @@
     "moderation": "Moderation",
     "connections": "Connections",
     "activity": "Activity",
-    "notes": "Notes"
+    "notes": "Notes",
+    "chatHistory": "Chat History",
+    "commandHistory": "Command History"
   },
   "skin": {
     "preview": "3D skin preview",
@@ -1617,5 +1669,300 @@
     "noEvents": "No lifecycle events recorded.",
     "regionThreading": "Regionised multithreading (Folia-based)",
     "regionThreadingHint": "regionised multithreading – TPS/MSPT are per region and not reported"
+  },
+  "logs": {
+    "chatTitle": "Chat Logs",
+    "chatSubtitle": "Chat messages from every connected server.",
+    "commandsTitle": "Command Logs",
+    "commandsSubtitle": "Commands executed on the network. Sensitive arguments are never stored.",
+    "views": {
+      "history": "Message History",
+      "live": "Live Chat"
+    },
+    "chatDisabled": "Chat logging is turned off. No new messages are recorded.",
+    "commandsDisabled": "Command logging is turned off. No new commands are recorded.",
+    "openSettings": "Logging settings",
+    "anonymised": "Anonymized",
+    "original": "Original",
+    "modified": "Modified",
+    "player": "Player",
+    "message": "Message",
+    "server": "Server",
+    "group": "Server group",
+    "time": "Time",
+    "status": "Status",
+    "executor": "Executor",
+    "command": "Command",
+    "arguments": "Arguments",
+    "source": "Recorded by",
+    "executorType": "Executor type",
+    "instance": "Instance",
+    "allServers": "All servers",
+    "allGroups": "All server groups",
+    "ungrouped": "Without group",
+    "allStatuses": "All statuses",
+    "allSources": "Proxy and servers",
+    "allExecutors": "All executors",
+    "playerFilter": "Player name or UUID",
+    "messageFilter": "Search messages",
+    "commandFilter": "Command name",
+    "textFilter": "Search arguments",
+    "period": "Period",
+    "periods": {
+      "h24": "Last 24 hours",
+      "d7": "Last 7 days",
+      "d30": "Last 30 days",
+      "all": "Any time",
+      "custom": "Custom range"
+    },
+    "from": "From",
+    "to": "To",
+    "export": "Export {format}",
+    "exportHint": "Exports the filtered entries. Exports are recorded in the audit log.",
+    "pageNumber": "Page {page}",
+    "chatEmpty": "No messages match these filters.",
+    "commandsEmpty": "No commands match these filters.",
+    "chatStatus": {
+      "PROCESSED": "Processed",
+      "CANCELLED": "Cancelled",
+      "UNKNOWN": "Unknown"
+    },
+    "chatStatusHint": {
+      "PROCESSED": "The server processed the message. This does not prove who received it.",
+      "CANCELLED": "A plugin or a mute stopped the message.",
+      "UNKNOWN": "It is not known what happened to the message."
+    },
+    "scope": {
+      "GLOBAL": "Global",
+      "LOCAL": "Local"
+    },
+    "executors": {
+      "PLAYER": "Player",
+      "CONSOLE": "Console",
+      "PLUGIN": "Plugin",
+      "REMOTE": "Remote (RCON)"
+    },
+    "sources": {
+      "PROXY": "Velocity proxy",
+      "SERVER": "Minecraft server"
+    },
+    "commandStatus": {
+      "UNKNOWN": "Unknown",
+      "HANDLED": "Handled",
+      "FAILED": "Failed",
+      "DENIED": "Denied"
+    },
+    "commandStatusHint": {
+      "UNKNOWN": "The command was submitted; its outcome cannot be observed.",
+      "HANDLED": "The proxy ran the command. Its effect is not checked.",
+      "FAILED": "The command ended with an error.",
+      "DENIED": "A plugin or the server stopped the command."
+    },
+    "commandDetails": "Command details",
+    "details": "Show details",
+    "noArguments": "No arguments",
+    "redactedHint": "Arguments were removed before storage and cannot be recovered.",
+    "relatedPunishment": "Related punishment",
+    "pause": "Pause",
+    "resume": "Resume",
+    "livePaused": "Paused",
+    "liveConnected": "Live",
+    "liveReconnecting": "Reconnecting…",
+    "liveBuffer": "{count} of at most {max} messages shown",
+    "liveWaiting": "New messages arrived while paused. Resume to load them.",
+    "liveEmpty": "Waiting for messages…",
+    "liveDisabled": "Live chat is turned off in the logging settings."
+  },
+  "logging": {
+    "saved": "Logging settings saved.",
+    "privacyTitle": "Logs contain personal data",
+    "privacyNotice": "Logging is off by default. You may have to inform your players and need a legal basis under the privacy laws that apply to you. Access and exports are recorded in the audit log.",
+    "chatTitle": "Chat logging",
+    "chatDescription": "Records public chat messages from Paper, Folia and Canvas servers.",
+    "chatEnabled": "Record chat messages",
+    "recordCancelled": "Record cancelled messages",
+    "recordCancelledHint": "Messages stopped by a mute or a chat filter.",
+    "liveEnabled": "Live Chat",
+    "liveEnabledHint": "Staff with the live permission can follow the chat in real time.",
+    "groups": "Server groups",
+    "allGroups": "All servers",
+    "retention": "Retention period",
+    "retentionHint": "Older entries are deleted automatically.",
+    "days": "{count, plural, one {# day} other {# days}}",
+    "maxLength": "Maximum message length",
+    "maxLengthHint": "{min} to {max} characters; longer messages are shortened.",
+    "commandsTitle": "Command logging",
+    "commandsDescription": "Records command names. Arguments are stored only for approved commands and never for sensitive ones.",
+    "commandsEnabled": "Record commands",
+    "recordAllowed": "Record allowed commands",
+    "recordAllowedHint": "Commands that were not stopped.",
+    "recordDenied": "Record denied commands",
+    "recordDeniedHint": "Only where a plugin visibly stops the command.",
+    "argumentPolicy": "Arguments",
+    "argumentPolicyHint": "Unknown commands are always recorded without arguments.",
+    "policies": {
+      "APPROVED_ONLY": "Store arguments of approved commands",
+      "NAME_ONLY": "Never store arguments"
+    },
+    "fullCommands": "Approved commands",
+    "fullCommandsHint": "Arguments of these commands are stored in full. Separate names with commas.",
+    "sensitiveCommands": "Sensitive commands",
+    "sensitiveCommandsHint": "Arguments are always redacted. Login, password, token and private message commands are protected in any case.",
+    "excludedCommands": "Excluded commands",
+    "excludedCommandsHint": "These commands are not recorded at all.",
+    "syncHint": "Connected servers apply changes within seconds, without a restart.",
+    "confirmTitle": "Record more data?",
+    "confirmDescription": "These changes extend what is recorded about your players:",
+    "confirm": "Save and apply",
+    "warnings": {
+      "chat": "Chat messages of the selected servers are stored with player name and UUID.",
+      "live": "Authorized staff can read the chat in real time.",
+      "cancelled": "Messages that other players never saw are stored too.",
+      "commands": "Commands of the selected servers are stored with player name and UUID.",
+      "arguments": "Arguments of more commands become visible. Check that none of them takes passwords, codes or private messages.",
+      "retention": "Entries are kept longer. Keep them only as long as you need them."
+    },
+    "statusTitle": "Collection status",
+    "statusDescription": "What each connected plugin currently records and whether entries are waiting.",
+    "statusEmpty": "No server is connected.",
+    "statusServer": "Server",
+    "statusQueue": "Waiting",
+    "statusDropped": "Dropped",
+    "statusUnsupported": "The plugin version does not support logging.",
+    "on": "On",
+    "off": "Off",
+    "eraseTitle": "Delete or anonymize logs",
+    "eraseDescription": "For example for a player’s deletion request. Anonymizing removes name and UUID but keeps the text, which can itself contain personal data.",
+    "eraseKind": "Logs",
+    "eraseBoth": "Chat and commands",
+    "erasePlayer": "Player UUID",
+    "erasePlayerHint": "Empty: all players",
+    "eraseBefore": "Older than",
+    "eraseBeforeHint": "Empty: any time",
+    "invalidUuid": "Enter a valid UUID.",
+    "eraseModes": {
+      "DELETE": "Delete",
+      "ANONYMIZE": "Anonymize"
+    },
+    "eraseConfirm": {
+      "DELETE": "Delete these logs?",
+      "ANONYMIZE": "Anonymize these logs?"
+    },
+    "eraseWarning": "This applies to the selected entries and cannot be undone.",
+    "eraseAllWarning": "No player and no date is set: this applies to ALL entries and cannot be undone.",
+    "erased": "{chat} chat messages and {commands} commands were processed."
+  },
+  "appearance": {
+    "saved": "Appearance saved.",
+    "branding": "Branding",
+    "brandingDescription": "Names and images of your network. Nexora remains the name of the software.",
+    "appName": "Dashboard name",
+    "appNameHint": "Shown in the sidebar and browser tab.",
+    "pageTitle": "Browser page title",
+    "pageTitleHint": "Empty: the dashboard name.",
+    "networkName": "Network name",
+    "networkDescription": "Network description",
+    "footerText": "Footer text",
+    "assets": {
+      "logo": "Logo",
+      "sidebar-logo": "Sidebar logo",
+      "login-logo": "Login page logo",
+      "favicon": "Favicon",
+      "login-background": "Background image"
+    },
+    "assetHints": {
+      "logo": "PNG, WebP, GIF or JPEG, up to {size} KB",
+      "sidebar-logo": "Empty: the logo. Up to {size} KB",
+      "login-logo": "Empty: the logo. Up to {size} KB",
+      "favicon": "Square PNG, WebP or ICO, up to {size} KB",
+      "login-background": "PNG, WebP or JPEG, up to {size} KB"
+    },
+    "chooseImage": "Choose",
+    "removeImage": "Remove image",
+    "imageTooLarge": "The image is too large.",
+    "imageInvalid": "This image format is not supported.",
+    "colors": "Accent colors",
+    "colorsDescription": "Used for buttons, navigation, links and charts. Warnings, errors and success messages keep their own colors.",
+    "preset": "Preset",
+    "presetHint": "Users still choose Light, Dark or System themselves.",
+    "presets": {
+      "NEXORA": "Nexora Default",
+      "MINIMAL_LIGHT": "Minimal Light",
+      "MINIMAL_DARK": "Minimal Dark",
+      "CUSTOM": "Custom Network Theme"
+    },
+    "color": {
+      "primary": "Primary accent color",
+      "secondary": "Secondary accent color",
+      "link": "Link color",
+      "sidebarAccent": "Sidebar accent color",
+      "lightAccent": "Accent in the Light theme",
+      "darkAccent": "Accent in the Dark theme"
+    },
+    "colorHint": {
+      "primary": "Buttons, charts and selected elements.",
+      "secondary": "Icons and secondary highlights.",
+      "link": "Empty: the primary color.",
+      "sidebarAccent": "Empty: the primary color.",
+      "lightAccent": "Replaces the primary color in Light.",
+      "darkAccent": "Replaces the primary color in Dark."
+    },
+    "contrastHint": "Colors that are hard to read on a theme’s background are lightened or darkened automatically.",
+    "defaultColor": "Default",
+    "invalidColor": "Enter a color as #RRGGBB.",
+    "pickColor": "Pick {name}",
+    "resetColor": "Reset to Default",
+    "sidebar": "Sidebar Layout",
+    "sidebarDescription": "Applies to everyone. Settings, account and sign-out always stay reachable.",
+    "sidebarWidth": "Width",
+    "widths": {
+      "NARROW": "Narrow",
+      "DEFAULT": "Default",
+      "WIDE": "Wide"
+    },
+    "sidebarAccent": "Active entry",
+    "accents": {
+      "BAR": "Accent bar",
+      "FILL": "Filled",
+      "SUBTLE": "Tinted"
+    },
+    "sidebarOptions": {
+      "compact": "Compact entries",
+      "grouped": "Group navigation",
+      "collapsedByDefault": "Collapsed by default",
+      "showVersion": "Show version",
+      "showLogo": "Show logo"
+    },
+    "login": "Login Page Customization",
+    "loginDescription": "Visible to everyone who opens the dashboard address. Plain text only.",
+    "welcomeTitle": "Welcome title",
+    "welcomeTitleHint": "Empty: the network name.",
+    "loginText": "Short description",
+    "background": "Background",
+    "backgrounds": {
+      "DEFAULT": "Default",
+      "GRADIENT": "Gradient",
+      "IMAGE": "Image"
+    },
+    "loginAccent": "Accent color",
+    "loginAccentHint": "Empty: the primary color.",
+    "gradientFrom": "Gradient start",
+    "gradientTo": "Gradient end",
+    "preview": "Preview",
+    "previewThemes": {
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "previewLink": "Link",
+    "unsaved": "Unsaved changes. Only this preview shows them.",
+    "cancelChanges": "Cancel changes",
+    "saveChanges": "Save changes",
+    "resetTitle": "Reset to Default",
+    "resetDescription": "Nothing changes until you save.",
+    "resetBranding": "Restore default branding",
+    "resetBrandingHint": "Clears names, footer, login page texts and all uploaded images. The network name stays.",
+    "resetTheme": "Restore default theme configuration",
+    "resetThemeHint": "Resets all colors and the sidebar layout.",
+    "resetApply": "Restore"
   }
 }

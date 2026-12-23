@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { useParams, usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useFormatter, useLocale, useNow, useTranslations } from 'next-intl';
 import { type ReactNode, Suspense, useCallback, useEffect, useState } from 'react';
+import { ChatLogs, CommandLogs } from '@/components/activity-logs';
 import { AntiCheatEvents } from '@/components/anticheat-events';
 import { useAuth } from '@/components/auth-provider';
 import { InventoryEditor } from '@/components/inventory-editor';
@@ -26,7 +27,7 @@ import { cn } from '@/lib/utils';
 const GAMEMODES = ['SURVIVAL', 'CREATIVE', 'ADVENTURE', 'SPECTATOR'] as const;
 type Gamemode = (typeof GAMEMODES)[number];
 
-const TABS = ['overview', 'statistics', 'inventory', 'enderChest', 'moderation', 'connections', 'activity', 'notes'] as const;
+const TABS = ['overview', 'statistics', 'inventory', 'enderChest', 'moderation', 'connections', 'activity', 'chatHistory', 'commandHistory', 'notes'] as const;
 type Tab = (typeof TABS)[number];
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
@@ -53,7 +54,7 @@ function ProfileContent() {
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
 
-  const visible = TABS.filter((tab) => (tab === 'moderation' ? can(PERMISSIONS.PUNISHMENTS_HISTORY) : tab === 'notes' ? can(PERMISSIONS.PLAYERS_NOTES) : tab === 'statistics' ? can(PERMISSIONS.PLAYERS_VIEW_STATISTICS) : tab === 'inventory' || tab === 'enderChest' ? can(PERMISSIONS.PLAYERS_VIEW_INVENTORY) : true));
+  const visible = TABS.filter((tab) => (tab === 'moderation' ? can(PERMISSIONS.PUNISHMENTS_HISTORY) : tab === 'notes' ? can(PERMISSIONS.PLAYERS_NOTES) : tab === 'chatHistory' ? can(PERMISSIONS.MONITORING_CHAT_VIEW) : tab === 'commandHistory' ? can(PERMISSIONS.MONITORING_COMMANDS_VIEW) : tab === 'statistics' ? can(PERMISSIONS.PLAYERS_VIEW_STATISTICS) : tab === 'inventory' || tab === 'enderChest' ? can(PERMISSIONS.PLAYERS_VIEW_INVENTORY) : true));
   const requested = params.get('tab') as Tab | null;
   const tab: Tab = requested && visible.includes(requested) ? requested : 'overview';
 
@@ -221,6 +222,8 @@ function ProfileContent() {
           {tab === 'statistics' && <PlayerStatistics uuid={player.uuid} />}
           {tab === 'inventory' && <InventoryEditor key="inventory" uuid={player.uuid} kind="inventory" />}
           {tab === 'enderChest' && <InventoryEditor key="ender-chest" uuid={player.uuid} kind="ender-chest" />}
+          {tab === 'chatHistory' && <ChatLogs playerUuid={player.uuid} />}
+          {tab === 'commandHistory' && <CommandLogs playerUuid={player.uuid} />}
           {tab === 'notes' && <PlayerNotes uuid={player.uuid} />}
         </div>
       )}

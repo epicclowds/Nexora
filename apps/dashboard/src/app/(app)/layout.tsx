@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { AppShell } from '@/components/app-shell';
+import { AppearanceSync } from '@/components/appearance-provider';
 import { AuthProvider } from '@/components/auth-provider';
 import { Logo } from '@/components/logo';
 import { PlatformVersionProvider } from '@/components/plugin-version';
@@ -22,6 +23,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <AuthProvider fallback={<ShellSkeleton />}>
       <RealtimeProvider>
+        <AppearanceSync />
         <PlatformVersionProvider version={pkg.version}>
           <AppShell version={pkg.version}>{children}</AppShell>
         </PlatformVersionProvider>

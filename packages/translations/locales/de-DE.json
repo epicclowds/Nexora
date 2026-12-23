@@ -30,7 +30,8 @@
     "down": "Nicht erreichbar",
     "previous": "Zurück",
     "page": "Seite {page} von {pages}",
-    "appSubtitle": "Minecraft-Netzwerkverwaltung"
+    "appSubtitle": "Minecraft-Netzwerkverwaltung",
+    "poweredBy": "Läuft mit {app}"
   },
   "nav": {
     "dashboard": "Übersicht",
@@ -43,7 +44,17 @@
     "auditLogs": "Audit-Protokoll",
     "users": "Benutzerverwaltung",
     "settings": "Einstellungen",
-    "toggleSidebar": "Navigation umschalten"
+    "toggleSidebar": "Navigation umschalten",
+    "chatLogs": "Chat-Protokoll",
+    "commandLogs": "Befehlsprotokoll",
+    "collapse": "Seitenleiste einklappen",
+    "expand": "Seitenleiste ausklappen",
+    "groups": {
+      "players": "Spieler",
+      "moderation": "Moderation",
+      "monitoring": "Überwachung",
+      "administration": "Verwaltung"
+    }
   },
   "theme": {
     "label": "Design",
@@ -88,7 +99,44 @@
     "pluginVersion": "Plugin {version}",
     "lastHeartbeat": "Letzter Heartbeat: {time}",
     "recentActivity": "Letzte Aktivitäten",
-    "recentActivityEmpty": "Noch keine Audit-Ereignisse vorhanden."
+    "recentActivityEmpty": "Noch keine Audit-Ereignisse vorhanden.",
+    "customize": "Anpassen",
+    "customizeTitle": "Dashboard-Widgets",
+    "customizePersonal": "Du verwendest dein eigenes Layout.",
+    "customizeDefault": "Du verwendest den Netzwerkstandard. Beim Speichern entsteht dein eigenes Layout.",
+    "density": "Abstände",
+    "densities": {
+      "SPACIOUS": "Großzügig",
+      "COMPACT": "Kompakt"
+    },
+    "figures": "Kennzahlen",
+    "panels": "Bereiche",
+    "moveUp": "{name} nach oben",
+    "moveDown": "{name} nach unten",
+    "restoreLayout": "Standard wiederherstellen",
+    "saveDefault": "Als Netzwerkstandard speichern",
+    "saveDefaultHint": "Gilt für alle ohne eigenes Layout",
+    "saveLayout": "Mein Layout speichern",
+    "layoutSaved": "Dashboard-Layout gespeichert.",
+    "noWidgets": "Alle Widgets sind ausgeblendet. Über „Anpassen“ kannst du welche einblenden.",
+    "punishmentsEmpty": "Noch keine Strafen.",
+    "performanceEmpty": "Kein Server meldet Leistungswerte.",
+    "performance": "{tps} TPS · {mspt} ms/Tick",
+    "widgets": {
+      "online-players": "Online-Spieler",
+      "total-players": "Registrierte Spieler",
+      "new-players": "Neue Spieler heute",
+      "connections": "Verbindungen heute",
+      "player-record": "Spielerrekord",
+      "active-bans": "Aktive Bans",
+      "active-mutes": "Aktive Mutes",
+      "anticheat-today": "AntiCheat-Strafen heute",
+      "servers": "Verbundene Server",
+      "recent-activity": "Letzte Aktivitäten",
+      "recent-punishments": "Letzte Strafen",
+      "anticheat-events": "AntiCheat-Ereignisse",
+      "network-performance": "Netzwerkleistung"
+    }
   },
   "users": {
     "title": "Benutzerverwaltung",
@@ -174,7 +222,9 @@
       "languages": "Sprachen",
       "privacy": "Datenschutz",
       "updates": "Updates",
-      "integrations": "Integrationen"
+      "integrations": "Integrationen",
+      "appearance": "Erscheinungsbild & Branding",
+      "monitoring": "Überwachung & Protokollierung"
     }
   },
   "setup": {
@@ -446,7 +496,9 @@
     "moderation": "Moderation",
     "connections": "Verbindungen",
     "activity": "Aktivität",
-    "notes": "Notizen"
+    "notes": "Notizen",
+    "chatHistory": "Chatverlauf",
+    "commandHistory": "Befehlsverlauf"
   },
   "skin": {
     "preview": "3D-Skin-Vorschau",
@@ -1617,5 +1669,300 @@
     "noEvents": "Keine Lebenszyklus-Ereignisse erfasst.",
     "regionThreading": "Regionales Multithreading (Folia-basiert)",
     "regionThreadingHint": "regionales Multithreading – TPS/MSPT gelten pro Region und werden nicht gemeldet"
+  },
+  "logs": {
+    "chatTitle": "Chat-Protokoll",
+    "chatSubtitle": "Chatnachrichten aller verbundenen Server.",
+    "commandsTitle": "Befehlsprotokoll",
+    "commandsSubtitle": "Im Netzwerk ausgeführte Befehle. Sensible Argumente werden nie gespeichert.",
+    "views": {
+      "history": "Nachrichtenverlauf",
+      "live": "Live-Chat"
+    },
+    "chatDisabled": "Die Chat-Protokollierung ist aus. Es werden keine neuen Nachrichten aufgezeichnet.",
+    "commandsDisabled": "Die Befehlsprotokollierung ist aus. Es werden keine neuen Befehle aufgezeichnet.",
+    "openSettings": "Protokollierungseinstellungen",
+    "anonymised": "Anonymisiert",
+    "original": "Original",
+    "modified": "Geändert",
+    "player": "Spieler",
+    "message": "Nachricht",
+    "server": "Server",
+    "group": "Servergruppe",
+    "time": "Zeit",
+    "status": "Status",
+    "executor": "Ausführender",
+    "command": "Befehl",
+    "arguments": "Argumente",
+    "source": "Aufgezeichnet von",
+    "executorType": "Art des Ausführenden",
+    "instance": "Instanz",
+    "allServers": "Alle Server",
+    "allGroups": "Alle Servergruppen",
+    "ungrouped": "Ohne Gruppe",
+    "allStatuses": "Alle Status",
+    "allSources": "Proxy und Server",
+    "allExecutors": "Alle Ausführenden",
+    "playerFilter": "Spielername oder UUID",
+    "messageFilter": "Nachrichten durchsuchen",
+    "commandFilter": "Befehlsname",
+    "textFilter": "Argumente durchsuchen",
+    "period": "Zeitraum",
+    "periods": {
+      "h24": "Letzte 24 Stunden",
+      "d7": "Letzte 7 Tage",
+      "d30": "Letzte 30 Tage",
+      "all": "Gesamter Zeitraum",
+      "custom": "Eigener Zeitraum"
+    },
+    "from": "Von",
+    "to": "Bis",
+    "export": "{format} exportieren",
+    "exportHint": "Exportiert die gefilterten Einträge. Exporte werden im Audit-Protokoll vermerkt.",
+    "pageNumber": "Seite {page}",
+    "chatEmpty": "Keine Nachrichten zu diesen Filtern.",
+    "commandsEmpty": "Keine Befehle zu diesen Filtern.",
+    "chatStatus": {
+      "PROCESSED": "Verarbeitet",
+      "CANCELLED": "Abgebrochen",
+      "UNKNOWN": "Unbekannt"
+    },
+    "chatStatusHint": {
+      "PROCESSED": "Der Server hat die Nachricht verarbeitet. Das belegt nicht, wer sie erhalten hat.",
+      "CANCELLED": "Ein Plugin oder ein Mute hat die Nachricht gestoppt.",
+      "UNKNOWN": "Es ist nicht bekannt, was mit der Nachricht geschah."
+    },
+    "scope": {
+      "GLOBAL": "Global",
+      "LOCAL": "Lokal"
+    },
+    "executors": {
+      "PLAYER": "Spieler",
+      "CONSOLE": "Konsole",
+      "PLUGIN": "Plugin",
+      "REMOTE": "Fernzugriff (RCON)"
+    },
+    "sources": {
+      "PROXY": "Velocity-Proxy",
+      "SERVER": "Minecraft-Server"
+    },
+    "commandStatus": {
+      "UNKNOWN": "Unbekannt",
+      "HANDLED": "Ausgeführt",
+      "FAILED": "Fehlgeschlagen",
+      "DENIED": "Verweigert"
+    },
+    "commandStatusHint": {
+      "UNKNOWN": "Der Befehl wurde abgeschickt; das Ergebnis ist nicht feststellbar.",
+      "HANDLED": "Der Proxy hat den Befehl ausgeführt. Die Wirkung wird nicht geprüft.",
+      "FAILED": "Der Befehl endete mit einem Fehler.",
+      "DENIED": "Ein Plugin oder der Server hat den Befehl gestoppt."
+    },
+    "commandDetails": "Befehlsdetails",
+    "details": "Details anzeigen",
+    "noArguments": "Keine Argumente",
+    "redactedHint": "Argumente wurden vor dem Speichern entfernt und sind nicht wiederherstellbar.",
+    "relatedPunishment": "Zugehörige Strafe",
+    "pause": "Pausieren",
+    "resume": "Fortsetzen",
+    "livePaused": "Pausiert",
+    "liveConnected": "Live",
+    "liveReconnecting": "Verbindung wird wiederhergestellt…",
+    "liveBuffer": "{count} von höchstens {max} Nachrichten",
+    "liveWaiting": "Während der Pause kamen neue Nachrichten. Zum Laden fortsetzen.",
+    "liveEmpty": "Warte auf Nachrichten…",
+    "liveDisabled": "Der Live-Chat ist in den Protokollierungseinstellungen deaktiviert."
+  },
+  "logging": {
+    "saved": "Protokollierungseinstellungen gespeichert.",
+    "privacyTitle": "Protokolle enthalten personenbezogene Daten",
+    "privacyNotice": "Die Protokollierung ist standardmäßig aus. Je nach geltendem Datenschutzrecht musst du deine Spieler informieren und brauchst eine Rechtsgrundlage. Zugriffe und Exporte werden im Audit-Protokoll vermerkt.",
+    "chatTitle": "Chat-Protokollierung",
+    "chatDescription": "Zeichnet öffentliche Chatnachrichten von Paper-, Folia- und Canvas-Servern auf.",
+    "chatEnabled": "Chatnachrichten aufzeichnen",
+    "recordCancelled": "Abgebrochene Nachrichten aufzeichnen",
+    "recordCancelledHint": "Nachrichten, die ein Mute oder Chatfilter gestoppt hat.",
+    "liveEnabled": "Live-Chat",
+    "liveEnabledHint": "Teammitglieder mit Live-Berechtigung können den Chat in Echtzeit verfolgen.",
+    "groups": "Servergruppen",
+    "allGroups": "Alle Server",
+    "retention": "Aufbewahrungsdauer",
+    "retentionHint": "Ältere Einträge werden automatisch gelöscht.",
+    "days": "{count, plural, one {# Tag} other {# Tage}}",
+    "maxLength": "Maximale Nachrichtenlänge",
+    "maxLengthHint": "{min} bis {max} Zeichen; längere Nachrichten werden gekürzt.",
+    "commandsTitle": "Befehlsprotokollierung",
+    "commandsDescription": "Zeichnet Befehlsnamen auf. Argumente werden nur für freigegebene und nie für sensible Befehle gespeichert.",
+    "commandsEnabled": "Befehle aufzeichnen",
+    "recordAllowed": "Erlaubte Befehle aufzeichnen",
+    "recordAllowedHint": "Befehle, die nicht gestoppt wurden.",
+    "recordDenied": "Verweigerte Befehle aufzeichnen",
+    "recordDeniedHint": "Nur wenn ein Plugin den Befehl erkennbar stoppt.",
+    "argumentPolicy": "Argumente",
+    "argumentPolicyHint": "Unbekannte Befehle werden immer ohne Argumente aufgezeichnet.",
+    "policies": {
+      "APPROVED_ONLY": "Argumente freigegebener Befehle speichern",
+      "NAME_ONLY": "Nie Argumente speichern"
+    },
+    "fullCommands": "Freigegebene Befehle",
+    "fullCommandsHint": "Argumente dieser Befehle werden vollständig gespeichert. Namen mit Komma trennen.",
+    "sensitiveCommands": "Sensible Befehle",
+    "sensitiveCommandsHint": "Argumente werden immer geschwärzt. Befehle für Anmeldung, Passwörter, Tokens und Privatnachrichten sind ohnehin geschützt.",
+    "excludedCommands": "Ausgeschlossene Befehle",
+    "excludedCommandsHint": "Diese Befehle werden gar nicht aufgezeichnet.",
+    "syncHint": "Verbundene Server übernehmen Änderungen in Sekunden, ohne Neustart.",
+    "confirmTitle": "Mehr Daten aufzeichnen?",
+    "confirmDescription": "Diese Änderungen erweitern, was über deine Spieler aufgezeichnet wird:",
+    "confirm": "Speichern und anwenden",
+    "warnings": {
+      "chat": "Chatnachrichten der gewählten Server werden mit Spielername und UUID gespeichert.",
+      "live": "Berechtigte Teammitglieder können den Chat in Echtzeit mitlesen.",
+      "cancelled": "Auch Nachrichten, die andere Spieler nie sahen, werden gespeichert.",
+      "commands": "Befehle der gewählten Server werden mit Spielername und UUID gespeichert.",
+      "arguments": "Argumente weiterer Befehle werden sichtbar. Prüfe, dass keiner davon Passwörter, Codes oder private Nachrichten enthält.",
+      "retention": "Einträge werden länger aufbewahrt. Bewahre sie nur so lange auf wie nötig."
+    },
+    "statusTitle": "Erfassungsstatus",
+    "statusDescription": "Was jedes verbundene Plugin gerade aufzeichnet und ob Einträge warten.",
+    "statusEmpty": "Kein Server verbunden.",
+    "statusServer": "Server",
+    "statusQueue": "Wartend",
+    "statusDropped": "Verworfen",
+    "statusUnsupported": "Diese Plugin-Version unterstützt keine Protokollierung.",
+    "on": "An",
+    "off": "Aus",
+    "eraseTitle": "Protokolle löschen oder anonymisieren",
+    "eraseDescription": "Zum Beispiel für die Löschanfrage eines Spielers. Anonymisieren entfernt Name und UUID, behält aber den Text, der selbst personenbezogene Daten enthalten kann.",
+    "eraseKind": "Protokolle",
+    "eraseBoth": "Chat und Befehle",
+    "erasePlayer": "Spieler-UUID",
+    "erasePlayerHint": "Leer: alle Spieler",
+    "eraseBefore": "Älter als",
+    "eraseBeforeHint": "Leer: jeder Zeitpunkt",
+    "invalidUuid": "Gib eine gültige UUID ein.",
+    "eraseModes": {
+      "DELETE": "Löschen",
+      "ANONYMIZE": "Anonymisieren"
+    },
+    "eraseConfirm": {
+      "DELETE": "Diese Protokolle löschen?",
+      "ANONYMIZE": "Diese Protokolle anonymisieren?"
+    },
+    "eraseWarning": "Das betrifft die ausgewählten Einträge und kann nicht rückgängig gemacht werden.",
+    "eraseAllWarning": "Kein Spieler und kein Datum gewählt: Das betrifft ALLE Einträge und kann nicht rückgängig gemacht werden.",
+    "erased": "{chat} Chatnachrichten und {commands} Befehle wurden verarbeitet."
+  },
+  "appearance": {
+    "saved": "Erscheinungsbild gespeichert.",
+    "branding": "Branding",
+    "brandingDescription": "Namen und Bilder deines Netzwerks. Nexora bleibt der Name der Software.",
+    "appName": "Dashboard-Name",
+    "appNameHint": "Erscheint in Seitenleiste und Browser-Tab.",
+    "pageTitle": "Browser-Seitentitel",
+    "pageTitleHint": "Leer: der Dashboard-Name.",
+    "networkName": "Netzwerkname",
+    "networkDescription": "Netzwerkbeschreibung",
+    "footerText": "Fußzeilentext",
+    "assets": {
+      "logo": "Logo",
+      "sidebar-logo": "Seitenleisten-Logo",
+      "login-logo": "Logo der Anmeldeseite",
+      "favicon": "Favicon",
+      "login-background": "Hintergrundbild"
+    },
+    "assetHints": {
+      "logo": "PNG, WebP, GIF oder JPEG, bis {size} KB",
+      "sidebar-logo": "Leer: das Logo. Bis {size} KB",
+      "login-logo": "Leer: das Logo. Bis {size} KB",
+      "favicon": "Quadratisches PNG, WebP oder ICO, bis {size} KB",
+      "login-background": "PNG, WebP oder JPEG, bis {size} KB"
+    },
+    "chooseImage": "Auswählen",
+    "removeImage": "Bild entfernen",
+    "imageTooLarge": "Das Bild ist zu groß.",
+    "imageInvalid": "Dieses Bildformat wird nicht unterstützt.",
+    "colors": "Akzentfarben",
+    "colorsDescription": "Für Schaltflächen, Navigation, Links und Diagramme. Warnungen, Fehler und Erfolgsmeldungen behalten ihre eigenen Farben.",
+    "preset": "Vorlage",
+    "presetHint": "Benutzer wählen Hell, Dunkel oder System weiterhin selbst.",
+    "presets": {
+      "NEXORA": "Nexora-Standard",
+      "MINIMAL_LIGHT": "Minimal Hell",
+      "MINIMAL_DARK": "Minimal Dunkel",
+      "CUSTOM": "Eigenes Netzwerk-Design"
+    },
+    "color": {
+      "primary": "Primäre Akzentfarbe",
+      "secondary": "Sekundäre Akzentfarbe",
+      "link": "Linkfarbe",
+      "sidebarAccent": "Akzentfarbe der Seitenleiste",
+      "lightAccent": "Akzent im hellen Design",
+      "darkAccent": "Akzent im dunklen Design"
+    },
+    "colorHint": {
+      "primary": "Schaltflächen, Diagramme und ausgewählte Elemente.",
+      "secondary": "Symbole und zweite Hervorhebungen.",
+      "link": "Leer: die Primärfarbe.",
+      "sidebarAccent": "Leer: die Primärfarbe.",
+      "lightAccent": "Ersetzt die Primärfarbe im hellen Design.",
+      "darkAccent": "Ersetzt die Primärfarbe im dunklen Design."
+    },
+    "contrastHint": "Farben, die auf dem Hintergrund schlecht lesbar sind, werden automatisch aufgehellt oder abgedunkelt.",
+    "defaultColor": "Standard",
+    "invalidColor": "Gib eine Farbe als #RRGGBB ein.",
+    "pickColor": "{name} wählen",
+    "resetColor": "Auf Standard zurücksetzen",
+    "sidebar": "Seitenleisten-Layout",
+    "sidebarDescription": "Gilt für alle. Einstellungen, Konto und Abmelden bleiben immer erreichbar.",
+    "sidebarWidth": "Breite",
+    "widths": {
+      "NARROW": "Schmal",
+      "DEFAULT": "Standard",
+      "WIDE": "Breit"
+    },
+    "sidebarAccent": "Aktiver Eintrag",
+    "accents": {
+      "BAR": "Akzentbalken",
+      "FILL": "Gefüllt",
+      "SUBTLE": "Getönt"
+    },
+    "sidebarOptions": {
+      "compact": "Kompakte Einträge",
+      "grouped": "Navigation gruppieren",
+      "collapsedByDefault": "Standardmäßig eingeklappt",
+      "showVersion": "Version anzeigen",
+      "showLogo": "Logo anzeigen"
+    },
+    "login": "Anmeldeseite anpassen",
+    "loginDescription": "Für jeden sichtbar, der die Dashboard-Adresse öffnet. Nur reiner Text.",
+    "welcomeTitle": "Begrüßungstitel",
+    "welcomeTitleHint": "Leer: der Netzwerkname.",
+    "loginText": "Kurzbeschreibung",
+    "background": "Hintergrund",
+    "backgrounds": {
+      "DEFAULT": "Standard",
+      "GRADIENT": "Farbverlauf",
+      "IMAGE": "Bild"
+    },
+    "loginAccent": "Akzentfarbe",
+    "loginAccentHint": "Leer: die Primärfarbe.",
+    "gradientFrom": "Verlauf Anfang",
+    "gradientTo": "Verlauf Ende",
+    "preview": "Vorschau",
+    "previewThemes": {
+      "light": "Hell",
+      "dark": "Dunkel"
+    },
+    "previewLink": "Link",
+    "unsaved": "Nicht gespeicherte Änderungen. Nur diese Vorschau zeigt sie.",
+    "cancelChanges": "Änderungen verwerfen",
+    "saveChanges": "Änderungen speichern",
+    "resetTitle": "Auf Standard zurücksetzen",
+    "resetDescription": "Bis zum Speichern ändert sich nichts.",
+    "resetBranding": "Standard-Branding wiederherstellen",
+    "resetBrandingHint": "Leert Namen, Fußzeile, Texte der Anmeldeseite und alle hochgeladenen Bilder. Der Netzwerkname bleibt.",
+    "resetTheme": "Standard-Design wiederherstellen",
+    "resetThemeHint": "Setzt alle Farben und das Seitenleisten-Layout zurück.",
+    "resetApply": "Wiederherstellen"
   }
 }

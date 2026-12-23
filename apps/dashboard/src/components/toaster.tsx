@@ -33,7 +33,7 @@ export function Toaster({ children }: { children: ReactNode }) {
             key={t.id}
             className={cn(
               'pointer-events-auto rounded-lg border bg-card px-4 py-3 text-sm shadow-lg',
-              t.kind === 'success' ? 'border-primary/40' : 'border-destructive/50 text-destructive',
+              t.kind === 'success' ? 'border-success/40' : 'border-destructive/50 text-destructive',
             )}
           >
             {t.message}
