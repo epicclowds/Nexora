@@ -14,6 +14,7 @@ import dev.mnm.plugin.punish.PunishmentTexts;
 import dev.mnm.paper.anticheat.AntiCheatBanCommand;
 import dev.mnm.paper.anticheat.AntiCheatBridge;
 import dev.mnm.paper.api.AntiCheatApi;
+import dev.mnm.paper.api.ChatLogApi;
 import dev.mnm.paper.inventory.InventorySync;
 import dev.mnm.paper.scheduler.RegionTasks;
 import dev.mnm.paper.scheduler.Tasks;
@@ -72,7 +73,11 @@ public final class NetworkManagerPaper extends JavaPlugin {
         UpdateNotifier updates = new UpdateNotifier(messages, getPluginMeta().getVersion(), config.updateNotifications(), false);
         connector.onHeartbeatResponse(updates::accept);
         getServer().getPluginManager().registerEvents(new UpdateJoinListener(tasks, updates), this);
-        SelfTest selfTest = new SelfTest(tasks, software, getSLF4JLogger());
+        // Chat and command log (off until enabled in the dashboard) with an API for chat plugins.
+        ActivityLogListener activityLog = new ActivityLogListener(connector.activityLog());
+        getServer().getPluginManager().registerEvents(activityLog, this);
+        getServer().getServicesManager().register(ChatLogApi.class, activityLog, this, ServicePriority.Normal);
+        SelfTest selfTest = new SelfTest(tasks, software, activityLog, getSLF4JLogger());
         getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> event.registrar().register(
                 "networkmanager",
                 "Shows the Nexora connection status (\"update\": update information)",

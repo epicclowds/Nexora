@@ -1,11 +1,14 @@
 package dev.mnm.paper;
 
+import dev.mnm.paper.api.ChatLogApi;
 import dev.mnm.paper.inventory.InventoryEditor;
 import dev.mnm.paper.scheduler.Tasks;
+import dev.mnm.plugin.log.CommandPrivacy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import net.kyori.adventure.text.Component;
 import org.bukkit.Bukkit;
 import org.bukkit.Location;
 import org.bukkit.Material;
@@ -19,25 +22,45 @@ import org.slf4j.Logger;
  * {@code /nexora selftest}: checks on the running server that every scheduler
  * runs work on the thread that owns it – global, asynchronous, region (a block
  * and a real container inventory edit with compare-and-set) and entity (a
- * temporary armor stand). Used by CI on Paper, Folia and Canvas; safe on live
+ * temporary armor stand) – and that chat text and console commands reach the
+ * activity log redacted (nothing is sent). Used by CI on Paper, Folia and Canvas; safe on live
  * servers (a chest and an armor stand exist for one tick above spawn and are
  * removed again).
  */
 final class SelfTest {
     private final Tasks tasks;
     private final ServerSoftware software;
+    private final ActivityLogListener activityLog;
     private final Logger logger;
 
-    SelfTest(Tasks tasks, ServerSoftware software, Logger logger) {
+    SelfTest(Tasks tasks, ServerSoftware software, ActivityLogListener activityLog, Logger logger) {
         this.tasks = tasks;
         this.software = software;
+        this.activityLog = activityLog;
         this.logger = logger;
+    }
+
+    private void checkActivityLog(List<String> problems, List<String> passed) {
+        int before = problems.size();
+        try {
+            if (Bukkit.getServicesManager().load(ChatLogApi.class) != activityLog) problems.add("the chat log API is not registered");
+            // The console command that started this test must have been observed.
+            if (activityLog.lastServerCommandName() == null) problems.add("console commands do not reach the command log");
+            if (!"Hello world".equals(ActivityLogListener.plain(Component.text("Hello ").append(Component.text("world"))))) problems.add("chat text is not serialised");
+            CommandPrivacy.Redacted login = CommandPrivacy.redact("/login self-test-secret", new CommandPrivacy.Rules(true, java.util.Set.of("login"), java.util.Set.of()));
+            if (!CommandPrivacy.REDACTED.equals(login.arguments())) problems.add("sensitive command arguments are not redacted");
+        } catch (RuntimeException | LinkageError e) {
+            problems.add("activity log check failed: " + e);
+        }
+        if (problems.size() == before) passed.add("activity log");
     }
 
     /** Runs all checks; completes with the list of problems (empty = passed). */
     CompletableFuture<List<String>> run() {
         List<String> problems = java.util.Collections.synchronizedList(new ArrayList<>());
         List<String> passed = java.util.Collections.synchronizedList(new ArrayList<>());
+
+        checkActivityLog(problems, passed);
 
         CompletableFuture<Location> global = new CompletableFuture<>();
         tasks.global(() -> {

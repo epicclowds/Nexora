@@ -39,6 +39,8 @@ tasks.withType<JavaCompile>().configureEach {
 tasks.processTestResources {
     // Tests load the real catalogues maintained in packages/translations.
     from(rootProject.file("packages/translations/minecraft")) { into("messages") }
+    // Privacy rules: same vectors as the TypeScript implementation.
+    from(rootProject.file("packages/shared-types/test-vectors")) { into("vectors") }
 }
 
 tasks.test {

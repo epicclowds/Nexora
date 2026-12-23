@@ -65,6 +65,8 @@ public final class NetworkManagerVelocity {
         ClientDetection clients = new ClientDetection(logger);
         connector.onHeartbeatResponse(clients::accept);
         proxy.getEventManager().register(this, new PlayerListener(connector, sessions, config.collectIpAddresses(), clients, proxy, this, NoRiskBridge.detect(proxy, logger)));
+        // Command log (off until enabled in the dashboard).
+        proxy.getEventManager().register(this, new CommandLogListener(connector.activityLog()));
         // Update notifications: cached release info from the backend's heartbeat responses.
         UpdateNotifier updates = new UpdateNotifier(messages, BuildInfo.VERSION, config.updateNotifications(), true);
         connector.onHeartbeatResponse(updates::accept);

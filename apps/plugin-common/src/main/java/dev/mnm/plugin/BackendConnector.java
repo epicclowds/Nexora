@@ -19,6 +19,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import dev.mnm.plugin.cloud.CloudIdentity;
 import dev.mnm.plugin.cloud.CloudMode;
 import dev.mnm.plugin.cloud.InstancePolicy;
+import dev.mnm.plugin.log.ActivityLog;
 import org.slf4j.Logger;
 
 /**
@@ -75,6 +76,7 @@ public final class BackendConnector {
     private final ExecutorService io;
     private final BackendClient client;
     private final EventQueue queue;
+    private final ActivityLog activityLog;
 
     private final AtomicBoolean flushing = new AtomicBoolean();
     private final List<Runnable> periodicTasks = new java.util.concurrent.CopyOnWriteArrayList<>();
@@ -106,12 +108,19 @@ public final class BackendConnector {
         this.io = Executors.newThreadPerTaskExecutor(Thread.ofVirtual().name("mnm-io-", 0).factory());
         this.client = new BackendClient(config.backendUrl(), "Nexora-" + platform.type() + "/" + pluginVersion, new Gson(), io);
         this.queue = new EventQueue(config.maxQueuedEvents());
+        this.activityLog = new ActivityLog(body -> client.post("/api/plugin/v1/logs", body), logger);
         heartbeatListeners.add(policy::accept);
+        heartbeatListeners.add(activityLog::accept);
     }
 
     /** Group policy (inventory, statistics) reported by the backend; unrestricted outside groups. */
     public InstancePolicy policy() {
         return policy;
+    }
+
+    /** Chat and command log (off until enabled in the dashboard). */
+    public ActivityLog activityLog() {
+        return activityLog;
     }
 
     /** The dynamic instance identity, or null for a static server. */
@@ -292,6 +301,7 @@ public final class BackendConnector {
         scheduler.execute(this::heartbeat);
         scheduler.scheduleWithFixedDelay(this::heartbeat, config.heartbeatIntervalSeconds(), config.heartbeatIntervalSeconds(), TimeUnit.SECONDS);
         scheduler.scheduleWithFixedDelay(this::flush, 1, 1, TimeUnit.SECONDS);
+        scheduler.scheduleWithFixedDelay(this::flushActivityLog, 1, 1, TimeUnit.SECONDS);
         if (isProxy()) scheduler.scheduleWithFixedDelay(() -> syncRequested = true, config.syncIntervalSeconds(), config.syncIntervalSeconds(), TimeUnit.SECONDS);
         scheduler.scheduleWithFixedDelay(this::runPeriodicTasks, 0, 3, TimeUnit.SECONDS);
     }
@@ -314,6 +324,16 @@ public final class BackendConnector {
     /** Shared, signed HTTP client (for feature modules such as moderation). */
     public BackendClient client() {
         return client;
+    }
+
+    /** An exception must not end the schedule. */
+    private void flushActivityLog() {
+        if (credentials == null) return;
+        try {
+            activityLog.flush();
+        } catch (RuntimeException e) {
+            logger.warn("Activity log delivery failed: {}", e.getMessage());
+        }
     }
 
     private void runPeriodicTasks() {
@@ -343,6 +363,7 @@ public final class BackendConnector {
                     body.addProperty("platformVersion", platform.platformVersion());
                     if (platform.minecraftVersion() != null) body.addProperty("minecraftVersion", platform.minecraftVersion());
                     addSoftware(body);
+                    body.add("logQueue", activityLog.queueState());
                     return client.post("/api/plugin/v1/heartbeat", body);
                 })
                 .whenComplete((response, error) -> {
@@ -490,6 +511,7 @@ public final class BackendConnector {
                     client.post("/api/plugin/v1/events", body).get(remaining(deadline), TimeUnit.NANOSECONDS);
                     queue.acknowledge(batch);
                 }
+                activityLog.drain(deadline - TimeUnit.SECONDS.toNanos(1));
                 // Final statistics, inventory snapshots and results (sent when players were kicked).
                 client.awaitInFlight(deadline - TimeUnit.SECONDS.toNanos(1));
                 client.post("/api/plugin/v1/shutdown", Map.of()).get(Math.max(remaining(deadline), TimeUnit.SECONDS.toNanos(1)), TimeUnit.NANOSECONDS);

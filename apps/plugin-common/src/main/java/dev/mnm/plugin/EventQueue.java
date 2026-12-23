@@ -57,6 +57,10 @@ public final class EventQueue {
         return events.size();
     }
 
+    public int capacity() {
+        return capacity;
+    }
+
     public synchronized long droppedTotal() {
         return dropped;
     }
