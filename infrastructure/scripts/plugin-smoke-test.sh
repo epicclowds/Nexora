@@ -170,6 +170,11 @@ if $paper_family; then
   grep -Eq "Nexora self-test passed on $expected_software" server.log || fail "the self-test did not detect $platform: $(grep 'Nexora self-test passed on' server.log | tail -n 1 | cut -c1-300)"
   log "OK: $(grep -o 'Nexora self-test passed on.*' server.log | tail -n 1)"
 fi
+if [ -n "$backend" ]; then
+  # Checked afterwards in the command log (verify-deployment.mjs plugins-registered): the argument must arrive redacted.
+  if $paper_family; then printf 'login smoke-secret-value\n' >&3; else printf 'velocity info\n' >&3; fi
+  sleep 3
+fi
 if [ -n "$enrollment_key" ]; then
   [ ! -e "$data_dir/credentials.properties" ] || fail "a dynamic instance wrote credentials.properties (credentials must stay in memory)"
   log "OK: dynamic instance kept its credentials in memory"

@@ -51,11 +51,11 @@ function fatal(message, detail) {
 // ── HTTP helpers ─────────────────────────────────────────────────
 
 const jar = new Map();
-async function call(method, path, body) {
+async function call(method, path, body, contentType = 'application/json') {
   const res = await fetch(`${BASE}${path}`, {
     method,
-    headers: { 'content-type': 'application/json', 'x-mnm-csrf': '1', cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') },
-    body: body === undefined ? undefined : JSON.stringify(body),
+    headers: { 'content-type': contentType, 'x-mnm-csrf': '1', cookie: [...jar].map(([k, v]) => `${k}=${v}`).join('; ') },
+    body: body === undefined ? undefined : Buffer.isBuffer(body) ? body : JSON.stringify(body),
   });
   for (const c of res.headers.getSetCookie()) {
     const [pair] = c.split(';');
@@ -204,8 +204,35 @@ async function setup() {
   const audit = await call('GET', '/api/audit-logs?action=servers.');
   check((audit.body?.items ?? []).some((e) => e.action === 'servers.registered'), 'registrations are audit-logged');
 
-  writeFileSync(STATE_FILE, JSON.stringify({ owner: OWNER, servers, players: PLAYERS, online }, null, 2));
+  const branded = await setBranding();
+
+  writeFileSync(STATE_FILE, JSON.stringify({ owner: OWNER, servers, players: PLAYERS, online, branded }, null, 2));
   console.log(`\nState written to ${STATE_FILE} (contains test credentials; delete after use).`);
+}
+
+const LOGO = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+
+/** Custom name, colour and logo; false on releases before 1.6.0 (upgrade test). */
+async function setBranding() {
+  const current = await call('GET', '/api/appearance');
+  if (current.status === 404) return false;
+  step('Dashboard branding');
+  const { branding, colors, sidebar, login } = current.body;
+  const saved = await call('PUT', '/api/appearance', { settings: { branding: { ...branding, appName: 'Verify Network' }, colors: { ...colors, primary: '#6366F1' }, sidebar, login } });
+  check(saved.status === 200, 'appearance saved', saved.body);
+  const logo = await call('PUT', '/api/appearance/assets/logo', LOGO, 'image/png');
+  check(logo.status === 200 && Boolean(logo.body?.assets?.logo), 'logo uploaded through the dashboard proxy', logo.body);
+  return true;
+}
+
+/** Branding is stored in MySQL: it survives container updates, restarts and restores. */
+async function checkBranding() {
+  const { body } = await call('GET', '/api/appearance');
+  check(body?.branding?.appName === 'Verify Network' && body?.colors?.primary === '#6366F1', 'branding is still there', body);
+  const logo = await fetch(`${BASE}${body?.assets?.logo}`);
+  check(logo.status === 200 && Buffer.from(await logo.arrayBuffer()).equals(LOGO), 'the uploaded logo is still served unchanged');
+  const html = await (await fetch(`${BASE}/login`)).text();
+  check(html.includes('Verify Network') && html.includes('--primary:#6366F1'), 'the login page is rendered with name and colour');
 }
 
 function loadState() {
@@ -234,6 +261,7 @@ async function checkData() {
   check(ping.status === 200, 'plugin credentials still valid');
   const status = await call('GET', '/api/setup/status');
   check(status.body?.initialized === true && status.body?.database?.pendingMigrations === false, 'installation initialised, migrations up to date');
+  if (state.branded) await checkBranding();
 }
 
 function percentile(sorted, p) {
@@ -314,6 +342,10 @@ async function pluginTokens() {
     const created = await call('POST', '/api/servers/registration-tokens', { type, name });
     if (check(created.status === 201, `token for ${name}`, created.body)) tokens[type.toLowerCase()] = created.body.token;
   }
+  const settings = await call('GET', '/api/monitoring/settings');
+  check(settings.body?.chat?.enabled === false && settings.body?.commands?.enabled === false, 'chat and command logging are off by default', settings.body);
+  const enabled = await call('PUT', '/api/monitoring/settings', { ...settings.body, commands: { ...settings.body?.commands, enabled: true } });
+  check(enabled.status === 200, 'command logging enabled for the smoke tests', enabled.body);
   writeFileSync(process.env.SMOKE_TOKENS ?? '.smoke-tokens.json', JSON.stringify(tokens));
 }
 
@@ -332,6 +364,27 @@ async function pluginsRegistered() {
     check(!expected || server.pluginVersion === expected, `${name} reports plugin version ${server.pluginVersion}${expected ? ` (expected ${expected})` : ''}`);
     if (name === 'smoke-paper') check(Boolean(server.minecraftVersion), `${name} reports Minecraft ${server.minecraftVersion}`);
   }
+  await checkCommandLogs();
+}
+
+async function loggedCommands(server) {
+  const page = await call('GET', `/api/monitoring/commands?server=${encodeURIComponent(server)}&limit=100`);
+  check(page.status === 200, `command log of ${server} is readable`, page.body);
+  return page.body?.items ?? [];
+}
+
+/** Console commands of the real servers, transmitted by the real plugins (see plugin-smoke-test.sh). */
+async function checkCommandLogs() {
+  step('Command logs from the real plugins');
+  const paper = await loggedCommands('smoke-paper');
+  const named = (list, name) => list.find((e) => e.command === name);
+  const selftest = named(paper, 'nexora');
+  check(selftest?.executorType === 'CONSOLE' && selftest.source === 'SERVER' && selftest.status === 'UNKNOWN', 'Paper: console command logged, outcome not claimed', paper);
+  const login = named(paper, 'login');
+  check(Boolean(login?.redacted) && !JSON.stringify(paper).includes('smoke-secret'), 'Paper: arguments of /login were redacted', login ?? paper);
+  check(Boolean(named(paper, 'stop')), 'Paper: the last command before shutdown was still transmitted', paper);
+  const proxy = await loggedCommands('smoke-proxy');
+  check(named(proxy, 'velocity')?.source === 'PROXY', 'Velocity: console command logged', proxy);
 }
 
 /** Creates the cloud group "Lobby" and an enrollment key for dynamic smoke-test instances (written to SMOKE_CLOUD, default .smoke-cloud.json). */
@@ -381,6 +434,10 @@ async function cloudInstances() {
     check(detail.events.filter((e) => e.type === 'STOPPED').length >= names.length, 'stops are recorded in the group history');
     const servers = (await call('GET', '/api/servers')).body ?? [];
     check(!servers.some((s) => names.includes(s.name) && s.dynamic), 'ended instances are no longer listed as servers');
+    for (const name of names) {
+      const stop = (await loggedCommands(name)).find((e) => e.command === 'stop');
+      check(stop?.group === 'Lobby' && Boolean(stop.instanceId), `${name}: commands are logged with group and instance id`, stop);
+    }
   }
 }
 
