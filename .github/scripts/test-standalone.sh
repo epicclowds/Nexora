@@ -175,14 +175,35 @@ cat >> stack.env <<EOF
 DASHBOARD_DOMAIN=localhost
 ACME_EMAIL=ci@example.com
 EOF
-docker compose -p nexora --env-file stack.env --profile https up -d --wait --wait-timeout 180
+https_port=443
+https_files="-f docker-compose.yml"
+# shellcheck disable=SC2086
+https_up() { docker compose $https_files -p nexora --env-file stack.env --profile https up -d --wait --wait-timeout 180 2>&1 | tee https-up.log; }
+if ! https_up; then
+  # Some GitHub runners already have something listening on port 443. Report
+  # what it is and publish Caddy on other host ports; every other failure is real.
+  grep -q 'address already in use' https-up.log || fail "the HTTPS profile does not start"
+  holders=$(sudo ss -Hanptu '( sport = :80 or sport = :443 )' 2>&1 || true)
+  printf '%s\n' "$holders"
+  echo "::warning title=Host port 80 or 443 is taken on this runner::$(printf '%s' "${holders:-nothing listed by ss}" | sed 's/%/%25/g' | awk '{printf "%s%%0A", $0}')"
+  cat > https-ports.yml <<'EOF'
+services:
+  caddy:
+    ports: !override
+      - '18080:80'
+      - '18443:443'
+EOF
+  https_port=18443
+  https_files="-f docker-compose.yml -f https-ports.yml"
+  https_up || fail "the HTTPS profile does not start on other host ports"
+fi
 served=
 for _ in $(seq 1 30); do
-  if curl -fsSk -D headers.txt -o /dev/null --resolve localhost:443:127.0.0.1 https://localhost/login; then served=1; break; fi
+  if curl -fsSk -D headers.txt -o /dev/null --resolve "localhost:$https_port:127.0.0.1" "https://localhost:$https_port/login"; then served=1; break; fi
   sleep 2
 done
 [ -n "$served" ] || { docker compose -p nexora --env-file stack.env logs caddy | tail -n 30; fail "Caddy does not serve the dashboard over HTTPS"; }
 grep -qi '^strict-transport-security' headers.txt || fail "HSTS header missing"
-ok "Caddy serves https://localhost with HSTS"
+ok "Caddy serves https://localhost (host port $https_port) with HSTS"
 
 printf '\n✅ Standalone deployment verified.\n'
